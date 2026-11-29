@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { requestPublicMarket } from "./api";
+import { hideBrokenImage } from "./DesignIcon";
 import { change } from "./display";
 
 export interface CalloutItem {
@@ -141,9 +142,7 @@ export default function Views({
                           alt=""
                           width={40}
                           height={40}
-                          onError={(event) => {
-                            event.currentTarget.style.display = "none";
-                          }}
+                          onError={hideBrokenImage}
                         />
                       )}
                     </span>

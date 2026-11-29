@@ -1,4 +1,4 @@
-import { DesignIcon, Icon } from "./DesignIcon";
+import { DesignIcon, hideBrokenImage, Icon } from "./DesignIcon";
 import Views from "./Callout";
 import { Portfolio } from "./Portfolio";
 import {
@@ -8,6 +8,8 @@ import {
   compactMoney,
   count,
   money,
+  shortAddress,
+  signClass,
   signedMoney,
 } from "./display";
 import { mergeLiveToken } from "./discovery";
@@ -45,13 +47,10 @@ interface Props {
   positionCount?: number;
 }
 const EMPTY_FOLLOWS: readonly string[] = [];
-const amount = (value: string | number | null | undefined, unit = "") =>
-  unit === "$" ? compactMoney(value) : displayAmount(value);
 const supplyShare = (value: string | null | undefined) =>
   value == null || !Number.isFinite(Number(value))
     ? "—"
     : `${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
-const addressLabel = (value: string) => `${value.slice(0, 6)}…${value.slice(-4)}`;
 const date = (value: number | null | undefined) =>
   value ? new Date(value).toLocaleString() : "Update time unknown";
 function TradeValue({ value }: { value: string | null | undefined }) {
@@ -803,7 +802,6 @@ function TokenWorkspace({
     ["Telegram", socialUrl(token.telegram, "Telegram")],
     ["Discord", socialUrl(token.discord, "Discord")],
   ] as const;
-  const change24 = token.change24h == null ? null : Number(token.change24h);
   return (
     <section className="token-details" aria-label="Token details">
       <header
@@ -835,15 +833,13 @@ function TokenWorkspace({
                 onLoad={(event) => {
                   event.currentTarget.style.display = "";
                 }}
-                onError={(event) => {
-                  event.currentTarget.style.display = "none";
-                }}
+                onError={hideBrokenImage}
               />
             )}
           </span>
           <div className="token-ident">
             <h2 title={token.description ?? undefined}>
-              {token.symbol ?? addressLabel(address)} <small>{token.name}</small>
+              {token.symbol ?? shortAddress(address)} <small>{token.name}</small>
               {lifecycle?.state !== "UNKNOWN" &&
                 lifecycle?.state !== "NOT_APPLICABLE" &&
                 lifecycle && (
@@ -873,7 +869,7 @@ function TokenWorkspace({
                   )
                 }
               >
-                <code>{addressLabel(address)}</code>
+                <code>{shortAddress(address)}</code>
                 <Icon name="copy" size={12} />
               </button>
               <nav className="social-links" aria-label="Social links">
@@ -905,24 +901,18 @@ function TokenWorkspace({
         <dl className="token-stats">
           {(
             [
-              ["Market Cap", amount(token.marketCapUsd, "$"), "market-cap", token.marketCapUsd],
+              ["Market Cap", compactMoney(token.marketCapUsd), "market-cap", token.marketCapUsd],
               ["Price", money(token.priceUsd), "price", token.priceUsd],
               ["24h", change(token.change24h), "change", token.change24h],
-              ["24h Vol.", amount(token.volume24hUsd, "$"), "volume", token.volume24hUsd],
-              ["Liquidity", amount(token.liquidityUsd, "$"), "liquidity", token.liquidityUsd],
+              ["24h Vol.", compactMoney(token.volume24hUsd), "volume", token.volume24hUsd],
+              ["Liquidity", compactMoney(token.liquidityUsd), "liquidity", token.liquidityUsd],
             ] as const
           ).map(([label, value, key, raw]) => (
             <div key={label} data-testid={`token-stat-${key}`}>
               <dt>{label}</dt>
               <dd
                 title={raw ?? undefined}
-                className={
-                  key === "change" && change24 != null
-                    ? change24 < 0
-                      ? "negative"
-                      : "positive"
-                    : undefined
-                }
+                className={key === "change" ? signClass(raw) : undefined}
               >
                 {value}
               </dd>
@@ -979,7 +969,7 @@ function TokenWorkspace({
               key={`${address}:${interval}:${snapshot?.candleRules?.series ?? "USD"}`}
               candles={snapshot?.items ?? []}
               gaps={snapshot?.gaps}
-              symbol={token.symbol ?? addressLabel(address)}
+              symbol={token.symbol ?? shortAddress(address)}
               refreshing={chartLoading}
               failed={chartError !== null}
               markers={markers}
@@ -1003,29 +993,25 @@ function TokenWorkspace({
           </section>
           <section className="token-activity panel">
             <div role="tablist" aria-label="Token activity" className="underline-tabs">
-              <button role="tab" aria-selected={tab === "views"} onClick={() => setTab("views")}>
-                Views
-              </button>
-              <button role="tab" aria-selected={tab === "trades"} onClick={() => setTab("trades")}>
-                Trades
-              </button>
-              <button
-                role="tab"
-                aria-selected={tab === "holders"}
-                onClick={() => setTab("holders")}
-              >
-                Holders
-              </button>
-              <button role="tab" aria-selected={tab === "safety"} onClick={() => setTab("safety")}>
-                Safety
-              </button>
-              <button
-                role="tab"
-                aria-selected={tab === "positions"}
-                onClick={() => setTab("positions")}
-              >
-                Positions{positionCount ? `(${positionCount})` : ""}
-              </button>
+              {(
+                [
+                  ["views", "Views"],
+                  ["trades", "Trades"],
+                  ["holders", "Holders"],
+                  ["safety", "Safety"],
+                  ["positions", "Positions"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  role="tab"
+                  aria-selected={tab === value}
+                  onClick={() => setTab(value)}
+                >
+                  {label}
+                  {value === "positions" && positionCount ? `(${positionCount})` : ""}
+                </button>
+              ))}
             </div>
             {tab === "safety" ? (
               <div role="tabpanel" aria-label="Safety">
@@ -1083,7 +1069,7 @@ function TokenWorkspace({
                                   title={trade.trader}
                                   onClick={() => onProfile(trade.trader!)}
                                 >
-                                  {addressLabel(trade.trader)}
+                                  {shortAddress(trade.trader)}
                                 </button>
                                 {trade.wallets
                                   ?.find(
@@ -1191,7 +1177,7 @@ function TokenWorkspace({
                                 title={holder.address}
                                 onClick={() => onProfile(holder.address)}
                               >
-                                {holder.name ?? addressLabel(holder.address)}
+                                {holder.name ?? shortAddress(holder.address)}
                               </button>
                               {holder.labelSource === "LOCAL_MANUAL" &&
                                 holder.labels
@@ -1230,12 +1216,12 @@ function TokenWorkspace({
                                 ))}
                             </td>
                             <td title={`Amount ${holder.quantity ?? "—"}`}>
-                              {amount(holder.valueUsd, "$")}
+                              {compactMoney(holder.valueUsd)}
                               <small>{supplyShare(holder.supplyPct)} of supply</small>
                             </td>
                             <td>
-                              <span className="positive">{amount(holder.boughtUsd, "$")}</span> /{" "}
-                              {amount(holder.averageBuyMarketCapUsd, "$")}
+                              <span className="positive">{compactMoney(holder.boughtUsd)}</span> /{" "}
+                              {compactMoney(holder.averageBuyMarketCapUsd)}
                               <small>
                                 {holder.buyCount == null
                                   ? "—"
@@ -1243,8 +1229,8 @@ function TokenWorkspace({
                               </small>
                             </td>
                             <td>
-                              <span className="negative">{amount(holder.soldUsd, "$")}</span> /{" "}
-                              {amount(holder.averageSellMarketCapUsd, "$")}
+                              <span className="negative">{compactMoney(holder.soldUsd)}</span> /{" "}
+                              {compactMoney(holder.averageSellMarketCapUsd)}
                               <small>
                                 {holder.sellCount == null
                                   ? "—"
@@ -1252,7 +1238,7 @@ function TokenWorkspace({
                               </small>
                             </td>
                             <td
-                              title={`Realized ${amount(holder.realizedPnlUsd, "$")}`}
+                              title={`Realized ${compactMoney(holder.realizedPnlUsd)}`}
                               className={!pnl ? undefined : pnl < 0 ? "negative" : "positive"}
                             >
                               {signedMoney(pnl)}

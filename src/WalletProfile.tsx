@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { formatUnits } from "viem";
 import { ApiError } from "./api";
-import { DesignIcon, EmptyState, Icon } from "./DesignIcon";
+import { DesignIcon, EmptyState, hideBrokenImage, Icon } from "./DesignIcon";
 import {
   amount,
   change,
@@ -10,6 +10,7 @@ import {
   relativeTime,
   safeUrl,
   shortAddress,
+  signClass,
   signedMoney,
 } from "./display";
 import { WalletExplorerLink } from "./WalletExplorerLink";
@@ -170,15 +171,7 @@ function ProfileContent({
       <div className="profile-identity">
         <span className="wallet-avatar" aria-hidden="true">
           {(profile?.name || address.slice(2, 3)).slice(0, 1).toUpperCase()}
-          {avatar && (
-            <img
-              src={avatar}
-              alt=""
-              onError={(event) => {
-                event.currentTarget.style.display = "none";
-              }}
-            />
-          )}
+          {avatar && <img src={avatar} alt="" onError={hideBrokenImage} />}
         </span>
         <div className="profile-copy">
           <div className="profile-name-row">
@@ -246,15 +239,7 @@ function ProfileContent({
         </p>
       )}
       <div className="stat-grid" aria-busy={loading}>
-        <div
-          className={
-            stats?.realizedPnlUsd == null
-              ? undefined
-              : Number(stats.realizedPnlUsd) < 0
-                ? "negative"
-                : "positive"
-          }
-        >
+        <div className={signClass(stats?.realizedPnlUsd)}>
           <span title="7d realized PnL" aria-label="7d realized PnL">
             7d PnL
           </span>
@@ -287,15 +272,7 @@ function ProfileContent({
             <small>Incomplete history</small>
           )}
         </div>
-        <div
-          className={
-            profile?.unrealizedPnlUsd == null
-              ? undefined
-              : Number(profile.unrealizedPnlUsd) < 0
-                ? "negative"
-                : "positive"
-          }
-        >
+        <div className={signClass(profile?.unrealizedPnlUsd)}>
           <span>Unrealized PnL</span>
           <strong aria-label="Unrealized PnL">
             {loading ? (
@@ -366,9 +343,7 @@ function ProfileContent({
                             alt=""
                             width={24}
                             height={24}
-                            onError={(event) => {
-                              event.currentTarget.style.display = "none";
-                            }}
+                            onError={hideBrokenImage}
                           />
                         )}
                         {tokenName}
@@ -506,9 +481,7 @@ function ProfileContent({
                         alt=""
                         width={20}
                         height={20}
-                        onError={(event) => {
-                          event.currentTarget.style.display = "none";
-                        }}
+                        onError={hideBrokenImage}
                       />
                     )}
                     {activity.tokenSymbol || activity.tokenName || shortAddress(activity.token)}

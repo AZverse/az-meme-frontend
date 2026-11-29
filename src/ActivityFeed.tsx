@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "./api";
 import { formatUnits } from "viem";
-import { DesignIcon, EmptyState } from "./DesignIcon";
+import { DesignIcon, EmptyState, hideBrokenImage } from "./DesignIcon";
 import { compactMoney, money, relativeTime, safeUrl, shortAddress } from "./display";
 import { walletApi } from "./wallet-api";
 import { useUserState } from "./user-state";
@@ -354,9 +354,7 @@ function FilteredFeed({
                           <img
                             src={safeUrl(item.walletAvatarUrl)!}
                             alt=""
-                            onError={(event) => {
-                              event.currentTarget.style.display = "none";
-                            }}
+                            onError={hideBrokenImage}
                           />
                         )}
                       </span>
@@ -388,13 +386,7 @@ function FilteredFeed({
                       <span className="activity-token-logo" aria-hidden="true">
                         {(item.tokenSymbol || item.token.slice(2, 3)).slice(0, 1)}
                         {safeUrl(item.tokenLogo) && (
-                          <img
-                            src={safeUrl(item.tokenLogo)!}
-                            alt=""
-                            onError={(event) => {
-                              event.currentTarget.style.display = "none";
-                            }}
-                          />
+                          <img src={safeUrl(item.tokenLogo)!} alt="" onError={hideBrokenImage} />
                         )}
                       </span>
                       <span>{item.tokenSymbol || shortAddress(item.token)}</span>
@@ -573,9 +565,7 @@ export function ActivityRibbon({
                         <img
                           src={safeUrl(item.walletAvatarUrl)!}
                           alt=""
-                          onError={(event) => {
-                            event.currentTarget.style.display = "none";
-                          }}
+                          onError={hideBrokenImage}
                         />
                       )}
                     </span>

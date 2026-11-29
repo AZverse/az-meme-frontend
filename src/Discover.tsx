@@ -1,10 +1,15 @@
-import { DesignIcon, EmptyState, Icon } from "./DesignIcon";
-import { mergeLiveToken } from "./discovery";
+import { DesignIcon, EmptyState, hideBrokenImage, Icon } from "./DesignIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorSummary, request, requestPublicMarket, memeApi, wsBaseUrl } from "./api";
 import { useUserState } from "./user-state";
-import { age, change, compactMoney, count, money, shortAddress } from "./display";
-import { lifecycleLabel, orderMarkets, reconcileMarkets, type MarketSort } from "./discovery";
+import { age, change, compactMoney, count, money, shortAddress, signClass } from "./display";
+import {
+  lifecycleLabel,
+  mergeLiveToken,
+  orderMarkets,
+  reconcileMarkets,
+  type MarketSort,
+} from "./discovery";
 import type { Token } from "./types";
 
 export default function Discover({
@@ -271,15 +276,7 @@ export default function Discover({
   const tokenAvatar = (token: Token) => (
     <span className="token-avatar">
       {token.symbol?.slice(0, 1) || "?"}
-      {token.logo && (
-        <img
-          src={token.logo}
-          alt=""
-          onError={(event) => {
-            event.currentTarget.style.display = "none";
-          }}
-        />
-      )}
+      {token.logo && <img src={token.logo} alt="" onError={hideBrokenImage} />}
     </span>
   );
   const tabButtons = (
@@ -557,13 +554,7 @@ export default function Discover({
                     {money(token.priceUsd)}
                   </td>
                   <td
-                    className={
-                      changeValue(token) == null
-                        ? undefined
-                        : Number(changeValue(token)) < 0
-                          ? "negative"
-                          : "positive"
-                    }
+                    className={signClass(changeValue(token))}
                     title={changeValue(token) ?? undefined}
                   >
                     {change(changeValue(token))}

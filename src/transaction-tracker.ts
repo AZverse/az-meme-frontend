@@ -20,7 +20,7 @@ interface PollTransactionOptions {
   maxRetryIntervalMs?: number;
 }
 
-function isTerminal(transaction: AccountTransaction): boolean {
+export function isTerminalTransaction(transaction: AccountTransaction): boolean {
   return transaction.status === "CONFIRMED" || transaction.status === "FAILED";
 }
 
@@ -49,7 +49,7 @@ export async function pollTransactionUntilTerminal(
       const transaction = await options.loadTransaction(executionId);
       consecutiveErrors = 0;
       options.onUpdate(transaction);
-      if (isTerminal(transaction)) return transaction;
+      if (isTerminalTransaction(transaction)) return transaction;
       await wait(pollIntervalMs, options.signal);
     } catch (cause) {
       if (options.signal.aborted) break;

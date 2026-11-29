@@ -1,9 +1,18 @@
 import { useEffect, useState } from "react";
 import { memeApi } from "./api";
-import { amount, price, money, safeUrl, shortAddress, signedMoney } from "./display";
+import {
+  amount,
+  executionStatusLabel,
+  money,
+  price,
+  safeUrl,
+  shortAddress,
+  signClass,
+  signedMoney,
+} from "./display";
 import { EmptyState } from "./DesignIcon";
 import { MemeAssets } from "./MemeFunds";
-import { forgetExecution, pendingExecutionId } from "./transaction-tracker";
+import { forgetExecution, isTerminalTransaction, pendingExecutionId } from "./transaction-tracker";
 import type { AccountSummary, AccountTransaction } from "./types";
 
 interface PortfolioProps {
@@ -74,10 +83,10 @@ function PortfolioAccount({
           setOrderError(null);
           const saved = pendingExecutionId(walletAddress);
           const resolved = page.items.find(
-            (row) => row.executionId === saved && ["CONFIRMED", "FAILED"].includes(row.status),
+            (row) => row.executionId === saved && isTerminalTransaction(row),
           );
           if (resolved) forgetExecution(walletAddress, resolved.executionId);
-          if (page.items.some((row) => row.status !== "CONFIRMED" && row.status !== "FAILED"))
+          if (page.items.some((row) => !isTerminalTransaction(row)))
             timer = setTimeout(loadOrders, 3000);
         })
         .catch((cause) => {
@@ -168,9 +177,7 @@ function PortfolioAccount({
                           )}
                         </td>
                         <td>{money(position.valueUsd)}</td>
-                        <td className={pnl == null ? undefined : pnl < 0 ? "negative" : "positive"}>
-                          {signedMoney(pnl)}
-                        </td>
+                        <td className={signClass(pnl)}>{signedMoney(pnl)}</td>
                         <td>
                           <button
                             disabled={!owned}
@@ -236,12 +243,7 @@ function PortfolioAccount({
                 </thead>
                 <tbody>
                   {visibleOrders.map((order) => {
-                    const status =
-                      order.status === "CONFIRMED"
-                        ? "Filled"
-                        : order.status === "FAILED"
-                          ? "Failed"
-                          : "Processing";
+                    const status = executionStatusLabel(order.status);
                     return (
                       <tr key={order.executionId}>
                         <td>

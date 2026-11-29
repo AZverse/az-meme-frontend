@@ -1,4 +1,9 @@
-import { forgetExecution, pendingExecutionId, rememberExecution } from "./transaction-tracker";
+import {
+  forgetExecution,
+  isTerminalTransaction,
+  pendingExecutionId,
+  rememberExecution,
+} from "./transaction-tracker";
 import { requireQuoteTerms, type QuoteRequest, type ValidQuote } from "./quote-flow";
 import type {
   AccountSummary,
@@ -70,12 +75,14 @@ export function errorSummary(cause: unknown, fallback: string): { text: string; 
     return { text: fallback, title: `${cause.code}: ${cause.message}` };
   return { text: cause instanceof Error && cause.message ? cause.message : fallback };
 }
+function storeToken(key: string, token: string | null): void {
+  if (typeof window === "undefined" || !window.localStorage) return;
+  if (token) window.localStorage.setItem(key, token);
+  else window.localStorage.removeItem(key);
+}
 export function setSessionToken(token: string | null): void {
   sessionToken = token;
-  if (typeof window !== "undefined" && window.localStorage) {
-    if (token) window.localStorage.setItem(sessionStorageKey, token);
-    else window.localStorage.removeItem(sessionStorageKey);
-  }
+  storeToken(sessionStorageKey, token);
 }
 
 export function clearSessionToken(): void {
@@ -85,10 +92,7 @@ export function clearSessionToken(): void {
 
 export function setAzToken(token: string | null): void {
   azToken = token;
-  if (typeof window !== "undefined" && window.localStorage) {
-    if (token) window.localStorage.setItem(azTokenStorageKey, token);
-    else window.localStorage.removeItem(azTokenStorageKey);
-  }
+  storeToken(azTokenStorageKey, token);
 }
 
 export function hasAzToken(): boolean {
@@ -580,7 +584,7 @@ async function executeAccountTrade(input: AccountTradeInput): Promise<AccountTra
     const existing = await memeApi.getAccountTransaction(pendingId);
     if (sessionToken !== executionSession)
       throw new Error("Wallet changed. Return to the original wallet to view trade status");
-    if (existing.status !== "CONFIRMED" && existing.status !== "FAILED") return existing;
+    if (!isTerminalTransaction(existing)) return existing;
     forgetExecution(input.walletAddress, pendingId);
   }
   const { walletAddress, feeConfigVersion: _boundFeeVersion, ...body } = input;
@@ -592,8 +596,7 @@ async function executeAccountTrade(input: AccountTradeInput): Promise<AccountTra
       body: JSON.stringify(body),
     });
     rememberExecution(walletAddress, result.executionId);
-    if (result.status === "CONFIRMED" || result.status === "FAILED")
-      forgetExecution(walletAddress, result.executionId);
+    if (isTerminalTransaction(result)) forgetExecution(walletAddress, result.executionId);
     return result;
   } catch (cause) {
     if (

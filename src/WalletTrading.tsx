@@ -77,6 +77,11 @@ export default function WalletTrading() {
       return;
     }
     let active = true;
+    const fail = (cause: unknown) => {
+      if (!active) return;
+      setPending(false);
+      setError(cause instanceof Error ? cause.message : String(cause));
+    };
     const syncAddress = async (accounts: unknown) => {
       const version = ++identityVersion.current;
       const next =
@@ -99,21 +104,10 @@ export default function WalletTrading() {
       setPending(false);
     };
     const sync = (accounts: unknown) => {
-      void syncAddress(accounts).catch((cause) => {
-        if (!active) return;
-        setPending(false);
-        setError(cause instanceof Error ? cause.message : String(cause));
-      });
+      void syncAddress(accounts).catch(fail);
     };
     provider.on?.("accountsChanged", sync);
-    void provider
-      .request({ method: "eth_accounts" })
-      .then(sync)
-      .catch((cause) => {
-        if (!active) return;
-        setPending(false);
-        setError(cause instanceof Error ? cause.message : String(cause));
-      });
+    void provider.request({ method: "eth_accounts" }).then(sync).catch(fail);
     return () => {
       active = false;
       provider.removeListener?.("accountsChanged", sync);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatUnits } from "viem";
 import { Icon } from "./DesignIcon";
-import { price, percent } from "./display";
+import { executionStatusLabel, price, percent } from "./display";
 import { ApiError, memeApi } from "./api";
 import {
   compareAmounts,
@@ -13,6 +13,7 @@ import {
 } from "./quote-flow";
 import {
   forgetExecution,
+  isTerminalTransaction,
   pendingExecutionId,
   pollTransactionUntilTerminal,
 } from "./transaction-tracker";
@@ -42,6 +43,23 @@ interface TradingPanelProps {
 
 const spendCurrencies = ["USDT", "USDC", "USDG"] as const;
 type SpendCurrency = (typeof spendCurrencies)[number];
+type SlippageTerms = Pick<QuoteRequest, "slippageMode" | "slippageBps">;
+
+function estimateRequest(
+  side: "BUY" | "SELL",
+  tokenAddress: string,
+  amountIn: string,
+  slippageTerms: SlippageTerms,
+): QuoteRequest {
+  return {
+    side,
+    tokenAddress,
+    settlementAsset: "USDG",
+    amountIn,
+    purpose: "ESTIMATE",
+    ...slippageTerms,
+  };
+}
 
 export function TradingPanel(props: TradingPanelProps) {
   return (
@@ -97,7 +115,7 @@ function TradingForm({
   // null keeps the server's automatic slippage.
   const [slippageBps, setSlippageBps] = useState<number | null>(null);
   const [slippageOpen, setSlippageOpen] = useState(false);
-  const slippageTerms = useMemo<Pick<QuoteRequest, "slippageMode" | "slippageBps">>(
+  const slippageTerms = useMemo<SlippageTerms>(
     () => (slippageBps === null ? {} : { slippageMode: "MANUAL", slippageBps }),
     [slippageBps],
   );
@@ -131,7 +149,7 @@ function TradingForm({
       onUpdate: (row) => {
         if (controller.signal.aborted) return;
         setTransaction(row);
-        if (row.status === "CONFIRMED" || row.status === "FAILED") {
+        if (isTerminalTransaction(row)) {
           forgetExecution(walletAddress, pendingId);
           setPendingId(null);
           callbacks.current.onAccountRefresh();
@@ -177,16 +195,11 @@ function TradingForm({
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setQuoting(true);
-      const draft: QuoteRequest = {
-        side,
-        tokenAddress: token.tokenAddress,
-        settlementAsset: "USDG",
-        amountIn: amount,
-        purpose: "ESTIMATE",
-        ...slippageTerms,
-      };
       void memeApi
-        .createQuote(draft, controller.signal)
+        .createQuote(
+          estimateRequest(side, token.tokenAddress, amount, slippageTerms),
+          controller.signal,
+        )
         .then((value) => {
           if (controller.signal.aborted) return;
           setQuote(value);
@@ -235,14 +248,7 @@ function TradingForm({
       setBusy(true);
       setError(null);
       const signal = active.current.signal;
-      const draft: QuoteRequest = {
-        side: tradeSide,
-        tokenAddress: token.tokenAddress,
-        settlementAsset: "USDG",
-        amountIn: input,
-        purpose: "ESTIMATE",
-        ...slippageTerms,
-      };
+      const draft = estimateRequest(tradeSide, token.tokenAddress, input, slippageTerms);
       try {
         const estimate =
           quote &&
@@ -318,12 +324,6 @@ function TradingForm({
     side === "BUY"
       ? `Buy ${amount.trim() || "—"} ${spend}`
       : `Sell ${amount.trim() || "—"} ${symbol}`;
-  const transactionState =
-    transaction?.status === "CONFIRMED"
-      ? "Filled"
-      : transaction?.status === "FAILED"
-        ? "Failed"
-        : "Processing";
   const outUnit = side === "BUY" ? symbol : "USDG";
   const quota = account?.quota;
   const quoteDetail = quote
@@ -557,7 +557,7 @@ function TradingForm({
       )}
       {transaction && (
         <p className="trade-status-line" role="status">
-          {transactionState}
+          {executionStatusLabel(transaction.status)}
           {transaction.settlement && transaction.status === "CONFIRMED"
             ? ` · Received ${transaction.settlement.amountOut}`
             : ""}

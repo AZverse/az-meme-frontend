@@ -419,7 +419,7 @@ function Workspace({
               onWallet={setProfile}
               onToken={openToken}
               explorerBaseUrl={explorer}
-              onTrade={(address, side, amountIn) => trade(address, side, amountIn)}
+              onTrade={trade}
               onQuickAmountChange={setActiveQuickBuyAmount}
               heldTokens={held}
             />
@@ -534,7 +534,6 @@ function Workspace({
                   }
                 >
                   <TradingPanel
-                    key={`${walletAddress ?? "guest"}:${token.tokenAddress}`}
                     token={token}
                     account={summary}
                     walletAddress={walletAddress}

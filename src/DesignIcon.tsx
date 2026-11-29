@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, SyntheticEvent } from "react";
 
 // Figma 22708:17371 and 22450:37011 supply the fixed flame/brain/microphone assets.
 export function DesignIcon({
@@ -153,4 +153,8 @@ export function EmptyState({
       {children}
     </div>
   );
+}
+/** A remote logo or avatar that fails to load is hidden, leaving the initial behind it. */
+export function hideBrokenImage(event: SyntheticEvent<HTMLImageElement>) {
+  event.currentTarget.style.display = "none";
 }
