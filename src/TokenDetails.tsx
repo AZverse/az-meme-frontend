@@ -1,7 +1,15 @@
-import { DesignIcon } from "./DesignIcon";
+import { DesignIcon, Icon } from "./DesignIcon";
 import Views from "./Callout";
 import { Portfolio } from "./Portfolio";
-import { amount as displayAmount, money, percent, compactMoney, age } from "./display";
+import {
+  amount as displayAmount,
+  age,
+  change,
+  compactMoney,
+  count,
+  money,
+  signedMoney,
+} from "./display";
 import { mergeLiveToken } from "./discovery";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { memeApi, wsBaseUrl } from "./api";
@@ -33,10 +41,16 @@ interface Props {
   explorerBaseUrl?: string;
   /** Changes when the account was refreshed, e.g. after a trade settled. */
   accountRevision?: number;
+  /** This account's position count in the token; undefined while unknown. */
+  positionCount?: number;
 }
 const EMPTY_FOLLOWS: readonly string[] = [];
 const amount = (value: string | number | null | undefined, unit = "") =>
   unit === "$" ? compactMoney(value) : displayAmount(value);
+const supplyShare = (value: string | null | undefined) =>
+  value == null || !Number.isFinite(Number(value))
+    ? "—"
+    : `${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
 const addressLabel = (value: string) => `${value.slice(0, 6)}…${value.slice(-4)}`;
 const date = (value: number | null | undefined) =>
   value ? new Date(value).toLocaleString() : "Update time unknown";
@@ -105,6 +119,7 @@ function TokenWorkspace({
   onSell,
   explorerBaseUrl,
   accountRevision,
+  positionCount,
 }: Props) {
   const address = initial.tokenAddress.toLowerCase();
   const chainId = initial.chainId;
@@ -779,77 +794,28 @@ function TokenWorkspace({
         UNKNOWN: "Status unknown",
       }[lifecycle.state]
     : "Status unknown";
+  const links = [
+    ["Website", socialUrl(token.website, "Website"), "web"],
+    ["Search on X", `https://x.com/search?q=${address}`, "search"],
+    ["X", socialUrl(token.twitterUsername, "X"), "x"],
+  ] as const;
+  const extraLinks = [
+    ["Telegram", socialUrl(token.telegram, "Telegram")],
+    ["Discord", socialUrl(token.discord, "Discord")],
+  ] as const;
+  const change24 = token.change24h == null ? null : Number(token.change24h);
   return (
     <section className="token-details" aria-label="Token details">
       <header
-        className="token-header panel"
+        className="token-header"
+        data-testid="token-header"
         title={`${marketLive ? "Live market · " : ""}${date(token.updatedAt)}${token.stale ? " · Data delayed" : ""}`}
       >
         <div className="token-heading">
-          {token.logo && (
-            <img
-              key={token.logo}
-              className="token-logo"
-              src={token.logo}
-              alt=""
-              style={{ display: "none" }}
-              onLoad={(event) => {
-                event.currentTarget.style.display = "";
-              }}
-              onError={(event) => {
-                event.currentTarget.style.display = "none";
-              }}
-            />
-          )}
-          <div>
-            <h2>
-              {token.symbol ?? addressLabel(address)} <small>{token.name}</small>
-            </h2>
-            <code title={address}>{addressLabel(address)}</code>
-            <button
-              type="button"
-              onClick={() =>
-                void navigator.clipboard.writeText(address).then(
-                  () => setCopyState("Copied"),
-                  () => setCopyState("Copy failed"),
-                )
-              }
-            >
-              {copyState ?? "Copy address"}
-            </button>
-            <nav className="social-links" aria-label="Social links">
-              {[
-                ["Website", token.website],
-                ["X", token.twitterUsername],
-                ["Telegram", token.telegram],
-                ["Discord", token.discord],
-              ].map(([label, value]) => {
-                const href = socialUrl(value, label!);
-                return href ? (
-                  <a key={label} href={href} target="_blank" rel="noreferrer">
-                    {label}
-                  </a>
-                ) : null;
-              })}
-            </nav>
-            {lifecycle?.state !== "UNKNOWN" &&
-              lifecycle?.state !== "NOT_APPLICABLE" &&
-              lifecycle && (
-                <div className="lifecycle" title={token.launchpad ?? undefined}>
-                  <span>{lifecycleLabel}</span>
-                  {lifecycle.progressPct != null && (
-                    <progress
-                      max={100}
-                      value={Number(lifecycle.progressPct)}
-                      aria-label="Graduation progress"
-                    />
-                  )}
-                </div>
-              )}
-          </div>
           {onWatch && (
             <button
               type="button"
+              className="watch-button"
               aria-label={watched ? "Remove from watchlist" : "Add to watchlist"}
               aria-pressed={watched}
               onClick={onWatch}
@@ -857,26 +823,114 @@ function TokenWorkspace({
               <DesignIcon name="star" filled={watched} />
             </button>
           )}
+          <span className="token-avatar token-logo">
+            {token.symbol?.slice(0, 1) || "?"}
+            {token.logo && (
+              // Stays out of view until it loads, so a slow or broken logo leaves the initial.
+              <img
+                key={token.logo}
+                src={token.logo}
+                alt=""
+                style={{ display: "none" }}
+                onLoad={(event) => {
+                  event.currentTarget.style.display = "";
+                }}
+                onError={(event) => {
+                  event.currentTarget.style.display = "none";
+                }}
+              />
+            )}
+          </span>
+          <div className="token-ident">
+            <h2 title={token.description ?? undefined}>
+              {token.symbol ?? addressLabel(address)} <small>{token.name}</small>
+              {lifecycle?.state !== "UNKNOWN" &&
+                lifecycle?.state !== "NOT_APPLICABLE" &&
+                lifecycle && (
+                  <span
+                    className={`lifecycle-badge status-${lifecycle.state}`}
+                    title={
+                      lifecycle.progressPct != null
+                        ? `${token.launchpad ? `${token.launchpad} · ` : ""}${displayAmount(lifecycle.progressPct)}%`
+                        : (token.launchpad ?? undefined)
+                    }
+                  >
+                    {lifecycleLabel}
+                  </span>
+                )}
+            </h2>
+            <div className="token-meta">
+              <span>{age(token.ageSeconds)}</span>
+              <button
+                type="button"
+                className="token-address"
+                title={address}
+                aria-label={copyState ?? "Copy address"}
+                onClick={() =>
+                  void navigator.clipboard.writeText(address).then(
+                    () => setCopyState("Copied"),
+                    () => setCopyState("Copy failed"),
+                  )
+                }
+              >
+                <code>{addressLabel(address)}</code>
+                <Icon name="copy" size={12} />
+              </button>
+              <nav className="social-links" aria-label="Social links">
+                {links.map(([label, href, icon]) =>
+                  href ? (
+                    <a
+                      key={label}
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={label}
+                      title={label}
+                    >
+                      <Icon name={icon} size={13} />
+                    </a>
+                  ) : null,
+                )}
+                {extraLinks.map(([label, href]) =>
+                  href ? (
+                    <a key={label} href={href} target="_blank" rel="noreferrer">
+                      {label}
+                    </a>
+                  ) : null,
+                )}
+              </nav>
+            </div>
+          </div>
         </div>
-        {token.description && <p>{token.description}</p>}
-
         <dl className="token-stats">
-          {[
-            ["Market cap", amount(token.marketCapUsd, "$")],
-            ["Price", money(token.priceUsd)],
-            ["24h change", percent(token.change24h)],
-            ["24h volume", amount(token.volume24hUsd, "$")],
-            ["Liquidity", amount(token.liquidityUsd, "$")],
-            ["Holders", amount(token.holders)],
-          ].map(([label, value]) => (
-            <div key={label}>
+          {(
+            [
+              ["Market Cap", amount(token.marketCapUsd, "$"), "market-cap", token.marketCapUsd],
+              ["Price", money(token.priceUsd), "price", token.priceUsd],
+              ["24h", change(token.change24h), "change", token.change24h],
+              ["24h Vol.", amount(token.volume24hUsd, "$"), "volume", token.volume24hUsd],
+              ["Liquidity", amount(token.liquidityUsd, "$"), "liquidity", token.liquidityUsd],
+            ] as const
+          ).map(([label, value, key, raw]) => (
+            <div key={label} data-testid={`token-stat-${key}`}>
               <dt>{label}</dt>
-              <dd>{value}</dd>
+              <dd
+                title={raw ?? undefined}
+                className={
+                  key === "change" && change24 != null
+                    ? change24 < 0
+                      ? "negative"
+                      : "positive"
+                    : undefined
+                }
+              >
+                {value}
+              </dd>
             </div>
           ))}
         </dl>
         {detailError && (
-          <p role="alert">
+          <p role="alert" className="header-alert">
             {detailError} <button onClick={() => setRetry((value) => value + 1)}>Retry</button>
           </p>
         )}
@@ -885,7 +939,7 @@ function TokenWorkspace({
         <div className="token-main">
           <section className="chart-panel panel" aria-label="Price chart">
             <div className="chart-toolbar">
-              <div className="intervals" aria-label="Candle interval">
+              <div className="intervals" aria-label="Candle interval" data-testid="chart-intervals">
                 {(Object.keys(INTERVAL_SECONDS) as Interval[]).map((value) => (
                   <button
                     key={value}
@@ -898,11 +952,11 @@ function TokenWorkspace({
               </div>
               <div className="marker-filters">
                 {[
-                  ["smart", "Smart"],
-                  ["kol", "KOL"],
-                  ["mine", "My Trades"],
-                ].map(([key, label]) => (
-                  <label key={key}>
+                  ["smart", "Smart money", "S"],
+                  ["kol", "KOL", "K"],
+                  ["mine", "My trades", "M"],
+                ].map(([key, label, mark]) => (
+                  <label key={key} className={`marker-toggle marker-${key}`}>
                     <input
                       type="checkbox"
                       checked={markerFilters[key as keyof typeof markerFilters]}
@@ -913,6 +967,9 @@ function TokenWorkspace({
                         }))
                       }
                     />
+                    <span className="marker-dot" aria-hidden="true">
+                      {mark}
+                    </span>
                     {label}
                   </label>
                 ))}
@@ -945,7 +1002,7 @@ function TokenWorkspace({
             )}
           </section>
           <section className="token-activity panel">
-            <div role="tablist" aria-label="Token activity">
+            <div role="tablist" aria-label="Token activity" className="underline-tabs">
               <button role="tab" aria-selected={tab === "views"} onClick={() => setTab("views")}>
                 Views
               </button>
@@ -967,7 +1024,7 @@ function TokenWorkspace({
                 aria-selected={tab === "positions"}
                 onClick={() => setTab("positions")}
               >
-                Positions
+                Positions{positionCount ? `(${positionCount})` : ""}
               </button>
             </div>
             {tab === "safety" ? (
@@ -1062,9 +1119,9 @@ function TokenWorkspace({
                   {(
                     [
                       ["ALL", "All"],
-                      ["FOLLOWING", "Following"],
-                      ["SMART_MONEY", "Smart"],
+                      ["SMART_MONEY", "Smart money"],
                       ["KOL", "KOL"],
+                      ["FOLLOWING", "Following"],
                     ] as const
                   ).map(([scope, label]) => (
                     <button
@@ -1095,96 +1152,116 @@ function TokenWorkspace({
                       {label}
                     </button>
                   ))}
-                  <button
-                    disabled={holdersLoading}
-                    onClick={() => setHoldersRetry((value) => value + 1)}
-                  >
-                    Refresh
-                  </button>
+                  <span className="holder-hint">Click a row to see the holder.</span>
                 </div>
                 <div className="table-scroll">
-                  <table className="holders-table">
+                  <table className="data-table holders-table">
                     <thead>
                       <tr>
-                        {[
-                          "Wallet / labels",
-                          "Remaining",
-                          "Bought / avg MC",
-                          "Sold / avg MC",
-                          "PnL",
-                        ].map((title) => (
-                          <th key={title}>{title}</th>
-                        ))}
+                        {["Holder", "Remaining", "Buy/avg MC", "Sell/avg MC", "PnL"].map(
+                          (title) => (
+                            <th key={title}>{title}</th>
+                          ),
+                        )}
                       </tr>
                     </thead>
                     <tbody>
-                      {holderRows.map((holder) => (
-                        <tr key={holder.address}>
-                          <td>
-                            <button
-                              className="link-button"
-                              aria-label={`View wallet ${holder.address}`}
-                              title={holder.address}
-                              onClick={() => onProfile(holder.address)}
-                            >
-                              {holder.name ?? addressLabel(holder.address)}
-                            </button>
-                            {holder.labelSource === "LOCAL_MANUAL" &&
-                              holder.labels
-                                .filter((label) => label === "SMART_MONEY" || label === "KOL")
+                      {holderRows.map((holder) => {
+                        const pnl =
+                          holder.realizedPnlUsd != null && holder.unrealizedPnlUsd != null
+                            ? Number(holder.realizedPnlUsd) + Number(holder.unrealizedPnlUsd)
+                            : null;
+                        const pnlPct =
+                          pnl != null && Number(holder.boughtUsd) > 0
+                            ? (pnl / Number(holder.boughtUsd)) * 100
+                            : null;
+                        return (
+                          <tr
+                            key={holder.address}
+                            data-testid="holder-row"
+                            onClick={(event) => {
+                              if (!(event.target as HTMLElement).closest("button"))
+                                onProfile(holder.address);
+                            }}
+                          >
+                            <td>
+                              <button
+                                className="link-button"
+                                aria-label={`View wallet ${holder.address}`}
+                                title={holder.address}
+                                onClick={() => onProfile(holder.address)}
+                              >
+                                {holder.name ?? addressLabel(holder.address)}
+                              </button>
+                              {holder.labelSource === "LOCAL_MANUAL" &&
+                                holder.labels
+                                  .filter((label) => label === "SMART_MONEY" || label === "KOL")
+                                  .map((label) => (
+                                    <span className="identity-tag" key={label}>
+                                      {label === "SMART_MONEY" ? "Smart" : label}
+                                    </span>
+                                  ))}
+                              {holder.riskLabels
+                                .filter((label) =>
+                                  [
+                                    "dev",
+                                    "sniper",
+                                    "insider",
+                                    "rat_trader",
+                                    "bundler",
+                                    "wash_trader",
+                                  ].includes(label),
+                                )
                                 .map((label) => (
-                                  <span className="identity-tag" key={label}>
-                                    {label === "SMART_MONEY" ? "Smart" : label}
+                                  <span className="risk-tag" title="GMGN label" key={label}>
+                                    {
+                                      (
+                                        {
+                                          dev: "Dev",
+                                          sniper: "Sniper",
+                                          insider: "Insider",
+                                          rat_trader: "Rat",
+                                          bundler: "Bundler",
+                                          wash_trader: "Wash",
+                                        } as Record<string, string>
+                                      )[label]
+                                    }
                                   </span>
                                 ))}
-                            {holder.riskLabels
-                              .filter((label) =>
-                                [
-                                  "dev",
-                                  "sniper",
-                                  "insider",
-                                  "rat_trader",
-                                  "bundler",
-                                  "wash_trader",
-                                ].includes(label),
-                              )
-                              .map((label) => (
-                                <span className="risk-tag" title="GMGN label" key={label}>
-                                  {
-                                    (
-                                      {
-                                        dev: "Dev",
-                                        sniper: "Sniper",
-                                        insider: "Insider",
-                                        rat_trader: "Rat",
-                                        bundler: "Bundler",
-                                        wash_trader: "Wash",
-                                      } as Record<string, string>
-                                    )[label]
-                                  }
-                                </span>
-                              ))}
-                          </td>
-                          <td title={`Amount ${holder.quantity ?? "—"}`}>
-                            {amount(holder.valueUsd, "$")}
-                            <small>{percent(holder.supplyPct)} of supply</small>
-                          </td>
-                          <td>
-                            {amount(holder.boughtUsd, "$")} /{" "}
-                            {amount(holder.averageBuyMarketCapUsd, "$")}
-                            <small>{amount(holder.buyCount)} buys</small>
-                          </td>
-                          <td>
-                            {amount(holder.soldUsd, "$")} /{" "}
-                            {amount(holder.averageSellMarketCapUsd, "$")}
-                            <small>{amount(holder.sellCount)} sells</small>
-                          </td>
-                          <td>
-                            {amount(holder.realizedPnlUsd, "$")}
-                            <small>unrealized {amount(holder.unrealizedPnlUsd, "$")}</small>
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                            <td title={`Amount ${holder.quantity ?? "—"}`}>
+                              {amount(holder.valueUsd, "$")}
+                              <small>{supplyShare(holder.supplyPct)} of supply</small>
+                            </td>
+                            <td>
+                              <span className="positive">{amount(holder.boughtUsd, "$")}</span> /{" "}
+                              {amount(holder.averageBuyMarketCapUsd, "$")}
+                              <small>
+                                {holder.buyCount == null
+                                  ? "—"
+                                  : `${count(holder.buyCount)} ${holder.buyCount === 1 ? "buy" : "buys"}`}
+                              </small>
+                            </td>
+                            <td>
+                              <span className="negative">{amount(holder.soldUsd, "$")}</span> /{" "}
+                              {amount(holder.averageSellMarketCapUsd, "$")}
+                              <small>
+                                {holder.sellCount == null
+                                  ? "—"
+                                  : `${count(holder.sellCount)} ${holder.sellCount === 1 ? "sell" : "sells"}`}
+                              </small>
+                            </td>
+                            <td
+                              title={`Realized ${amount(holder.realizedPnlUsd, "$")}`}
+                              className={!pnl ? undefined : pnl < 0 ? "negative" : "positive"}
+                            >
+                              {signedMoney(pnl)}
+                              {pnlPct != null && ` ${change(pnlPct)}`}
+                              <small>unrealized {signedMoney(holder.unrealizedPnlUsd)}</small>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1197,7 +1274,17 @@ function TokenWorkspace({
                         : "No holder snapshot"}
                   </p>
                 )}
-                {holdersError && <p role="alert">{holdersError}</p>}
+                {holdersError && (
+                  <p role="alert">
+                    {holdersError}{" "}
+                    <button
+                      disabled={holdersLoading}
+                      onClick={() => setHoldersRetry((value) => value + 1)}
+                    >
+                      Retry
+                    </button>
+                  </p>
+                )}
                 {holders?.nextCursor && (
                   <button disabled={holdersLoading} onClick={moreHolders}>
                     Load more holders

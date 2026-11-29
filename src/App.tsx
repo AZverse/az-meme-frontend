@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Discover from "./Discover";
-import { memeApi } from "./api";
+import { errorSummary, memeApi } from "./api";
 import { UserStateProvider, useUserState } from "./user-state";
 import { ActivityFeed, ActivityRibbon } from "./ActivityFeed";
 import { WalletProfile } from "./WalletProfile";
@@ -8,8 +8,9 @@ import { UserSettings } from "./UserSettings";
 import { TokenDetails } from "./TokenDetails";
 import { TradingPanel } from "./TradingPanel";
 import { Portfolio } from "./Portfolio";
-import { DesignIcon } from "./DesignIcon";
-import { amount, money, shortAddress } from "./display";
+import { TransferDialog } from "./MemeFunds";
+import { EmptyState, Icon } from "./DesignIcon";
+import { compactMoney, price, shortAddress, signedMoney } from "./display";
 import type { AccountSummary, Token } from "./types";
 import "./styles.css";
 
@@ -31,12 +32,39 @@ function route(): { page: Page; address?: string } {
     page: (["activity", "portfolio", "settings"].includes(page) ? page : "discover") as Page,
   };
 }
+// The AZX host links are part of the frame but lead outside this app.
+const PLATFORM_LINKS = [
+  "Trade",
+  "Swap",
+  "Spot",
+  "Markets",
+  "Prediction",
+  "Vault",
+  "Strategies",
+  "Portfolio",
+  "Referral",
+  "Market Intelligence",
+  "More",
+];
 export default function App(props: AppProps) {
   const identity = props.accountIdentity ?? props.walletAddress?.toLowerCase() ?? null;
   return (
     <UserStateProvider key={identity ?? "guest"} userId={identity}>
       <Workspace {...props} />
     </UserStateProvider>
+  );
+}
+function SearchBox({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="search-box">
+      <Icon name="search" size={14} />
+      <input
+        aria-label="Search token name or address"
+        placeholder="Search token name or paste contract"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
   );
 }
 function Workspace({
@@ -54,8 +82,10 @@ function Workspace({
   const [profile, setProfile] = useState<string>();
   const profileAddress = location.page === "wallet" ? location.address : profile;
   const [summary, setSummary] = useState<AccountSummary | null>(null);
-  const [accountError, setAccountError] = useState<string>();
+  const [accountError, setAccountError] = useState<{ text: string; title?: string }>();
   const [revision, setRevision] = useState(0);
+  const [query, setQuery] = useState("");
+  const [transferOpen, setTransferOpen] = useState(false);
   const [explorer, setExplorer] = useState(
     (import.meta.env.VITE_EXPLORER_BASE_URL as string | undefined) ||
       "https://robinhoodchain.blockscout.com",
@@ -107,8 +137,7 @@ function Workspace({
           if (!controller.signal.aborted) setSummary(value);
         })
         .catch((cause) => {
-          if (!controller.signal.aborted)
-            setAccountError(cause instanceof Error ? cause.message : "Account unavailable");
+          if (!controller.signal.aborted) setAccountError(errorSummary(cause, "Try again shortly"));
         });
     return () => controller.abort();
   }, [walletAddress, revision]);
@@ -174,6 +203,20 @@ function Workspace({
     },
     [openToken, connect],
   );
+  const openTransfer = useCallback(() => {
+    if (!identity.current) {
+      void connect();
+      return;
+    }
+    setTransferOpen(true);
+  }, [connect]);
+  const search = useCallback(
+    (value: string) => {
+      setQuery(value);
+      if (location.page !== "discover" && location.page !== "token") navigate("discover");
+    },
+    [location.page, navigate],
+  );
   const held = useMemo(
     () => new Set(summary?.positions.map((position) => position.tokenAddress.toLowerCase())),
     [summary],
@@ -195,36 +238,20 @@ function Workspace({
     availableUsdg != null && positionValue != null
       ? String(Number(availableUsdg) + positionValue)
       : null;
-  const accountNav = (
-    <div className="account-nav">
-      <div
-        className="account-overview"
-        aria-label={walletAddress ? "Account overview" : "Connect wallet to view account overview"}
-      >
-        <span>
-          Available
-          <strong>
-            {amount(availableUsdg)} <small>U</small>
-          </strong>
-        </span>
-        <span>
-          Positions<strong>{money(positionValue)}</strong>
-        </span>
-        <span>
-          Unrealized Pnl<strong>{money(unrealizedPnl)}</strong>
-        </span>
-      </div>
-      {walletAddress ? (
-        <>
-          <button onClick={() => setProfile(walletAddress)}>{shortAddress(walletAddress)}</button>
-          <button onClick={onLogout}>Log out</button>
-        </>
-      ) : (
-        <button className="primary" disabled={connectionPending} onClick={() => void connect()}>
-          {connectionPending ? "Connecting…" : "Connect wallet"}
-        </button>
-      )}
-    </div>
+  const tokenPage = location.page === "token";
+  const profilePanel = profileAddress && (
+    <WalletProfile
+      key={`${profileAddress}:${walletAddress ?? "guest"}`}
+      address={profileAddress}
+      docked={location.page === "activity" || location.page === "wallet"}
+      onClose={() => {
+        setProfile(undefined);
+        if (location.page === "wallet") navigate("activity");
+      }}
+      onToken={openToken}
+      onTrade={trade}
+      quickBuyAmount={activeQuickBuyAmount}
+    />
   );
   return (
     <div className={`app-shell page-${location.page}`}>
@@ -236,104 +263,147 @@ function Workspace({
         >
           <img className="azx-mark" src="/icons/azx-mark.png" alt="" />
           <span>AZX</span>
+          <sup className="platform-beta">Beta</sup>
         </button>
         <nav className="platform-nav" aria-label="Platform navigation">
-          {["Trade", "Markets", "Strategies", "Vault", "Portfolio", "Referral"].map(
-            (label, index) => (
-              <span className="platform-nav-item" aria-disabled="true" key={label}>
-                {label}
-                {index === 0 && <span className="platform-chevron">⌄</span>}
-              </span>
-            ),
-          )}
-        </nav>
-      </header>
-      {location.page === "token" ? (
-        <header className="detail-context-bar">
-          <div className="detail-context-left">
-            <button className="detail-back" onClick={() => navigate("discover")}>
-              ← Back
-            </button>
-            <span className="chain-chip">
-              <span aria-hidden="true">●</span>
-              Robinhood Chain
-              <span className="chip-chevron" aria-hidden="true">
-                ⌄
-              </span>
+          {PLATFORM_LINKS.map((label) => (
+            <span className="platform-nav-item" aria-disabled="true" key={label}>
+              {label}
+              {(label === "Trade" || label === "More") && <Icon name="chevron" size={12} />}
             </span>
-          </div>
-          {accountNav}
-        </header>
-      ) : (
-        <>
-          <header className="product-header">
-            <div className="product-identity">
-              <div className="product-title-row">
-                <button
-                  className="product-title"
-                  onClick={() => navigate("discover")}
-                  aria-label="Memebot home"
-                >
-                  Meme
-                </button>
-                <span className="chain-chip">
-                  <span aria-hidden="true">●</span>
-                  Robinhood Chain
-                  <span className="chip-chevron" aria-hidden="true">
-                    ⌄
-                  </span>
-                </span>
-              </div>
-              <p className="product-tagline">Get in early. Dodge the rugs.</p>
-            </div>
-            {accountNav}
-          </header>
-          <nav className="product-tabs" aria-label="Memebot navigation">
-            {(
-              [
-                ["discover", "Discover"],
-                ["activity", "Smart money"],
-                ["portfolio", "Positions & orders"],
-                ["settings", "Settings"],
-              ] as const
-            ).map(([page, label]) => (
+          ))}
+        </nav>
+        <div className="platform-actions" data-testid="platform-actions">
+          {walletAddress ? (
+            <>
               <button
-                key={page}
-                aria-current={
-                  location.page === page ||
-                  (location.page === "token" && page === "discover") ||
-                  (location.page === "wallet" && page === "activity")
-                    ? "page"
-                    : undefined
-                }
-                onClick={() => navigate(page)}
+                className="platform-account"
+                title={walletAddress}
+                onClick={() => setProfile(walletAddress)}
               >
-                {page === "activity" && <DesignIcon name="smart-money" />}
-                {label}
-                {page === "portfolio" && held.size > 0 && (
-                  <span className="product-tab-count">{held.size}</span>
-                )}
+                {shortAddress(walletAddress)}
               </button>
-            ))}
-          </nav>
+              <button
+                className="platform-icon"
+                aria-label="Log out"
+                title="Log out"
+                onClick={onLogout}
+              >
+                <Icon name="logout" size={18} />
+              </button>
+            </>
+          ) : (
+            <button
+              className="connect-button"
+              disabled={connectionPending}
+              onClick={() => void connect()}
+            >
+              {connectionPending ? "Connecting…" : "Connect"}
+            </button>
+          )}
+          <span className="platform-icon gift" aria-hidden="true">
+            <Icon name="gift" size={18} />
+          </span>
+          <span className="platform-icon" aria-hidden="true">
+            <Icon name="bell" size={18} />
+          </span>
+          <span className="platform-icon" aria-hidden="true">
+            <Icon name="globe" size={18} />
+          </span>
+          <button
+            className="platform-icon"
+            aria-label="Settings"
+            aria-current={location.page === "settings" ? "page" : undefined}
+            onClick={() => navigate("settings")}
+          >
+            <Icon name="settings" size={18} />
+          </button>
+        </div>
+      </header>
+      <header className="product-header">
+        <div className="product-title-row">
+          <button
+            className="product-title"
+            onClick={() => navigate("discover")}
+            aria-label="Memebot home"
+          >
+            Meme
+          </button>
+          <span className="chain-chip">
+            <span className="chain-dot" aria-hidden="true" />
+            Robinhood Chain
+            <span className="chip-caret" aria-hidden="true">
+              ▾
+            </span>
+          </span>
+        </div>
+        {tokenPage && <SearchBox value={query} onChange={search} />}
+        <div
+          className="account-overview"
+          data-testid="account-available"
+          aria-label={
+            walletAddress ? "Account overview" : "Connect wallet to view account overview"
+          }
+        >
+          <span className="account-available">
+            Available
+            <strong title={availableUsdg}>
+              {availableUsdg == null ? "—" : price(availableUsdg)} <small>USDG</small>
+            </strong>
+          </span>
+          <button className="transfer-button" onClick={openTransfer}>
+            <Icon name="transfer" size={14} />
+            Transfer
+          </button>
+        </div>
+      </header>
+      {!tokenPage && (
+        <>
+          <ActivityRibbon
+            onWallet={setProfile}
+            onToken={openToken}
+            onSmartMoney={() => navigate("activity")}
+          />
+          <div className="product-tabs-row">
+            <nav className="product-tabs" aria-label="Memebot navigation">
+              {(
+                [
+                  ["discover", "Discover"],
+                  ["activity", "Smart Money"],
+                  ["portfolio", "Positions & Orders"],
+                ] as const
+              ).map(([page, label]) => (
+                <button
+                  key={page}
+                  data-testid={`main-tab-${page}`}
+                  aria-current={
+                    location.page === page || (location.page === "wallet" && page === "activity")
+                      ? "page"
+                      : undefined
+                  }
+                  onClick={() => navigate(page)}
+                >
+                  {label}
+                  {page === "portfolio" && summary && (
+                    <span className="product-tab-count">({held.size})</span>
+                  )}
+                </button>
+              ))}
+            </nav>
+            <SearchBox value={query} onChange={search} />
+          </div>
         </>
-      )}
-      {location.page !== "token" && (
-        <ActivityRibbon
-          onWallet={setProfile}
-          onToken={openToken}
-          onSmartMoney={() => navigate("activity")}
-        />
       )}
       <main>
         {connectionError && <p className="notice">{connectionError}</p>}
         {accountError && (
-          <p className="notice">
-            Account unavailable: {accountError} <button onClick={refreshAccount}>Retry</button>
+          <p className="notice" title={accountError.title}>
+            Account unavailable: {accountError.text} <button onClick={refreshAccount}>Retry</button>
           </p>
         )}
         {location.page === "discover" && (
           <Discover
+            query={query}
             onToken={openToken}
             onQuickBuy={(value, amountIn) => {
               setToken(value);
@@ -344,61 +414,74 @@ function Workspace({
           />
         )}
         {(location.page === "activity" || location.page === "wallet") && (
-          <ActivityFeed
-            onWallet={setProfile}
-            onToken={openToken}
-            explorerBaseUrl={explorer}
-            onTrade={(address, side, amountIn) => trade(address, side, amountIn)}
-            onQuickAmountChange={setActiveQuickBuyAmount}
-            heldTokens={held}
-          />
+          <div className={`activity-layout${profileAddress ? " with-profile" : ""}`}>
+            <ActivityFeed
+              onWallet={setProfile}
+              onToken={openToken}
+              explorerBaseUrl={explorer}
+              onTrade={(address, side, amountIn) => trade(address, side, amountIn)}
+              onQuickAmountChange={setActiveQuickBuyAmount}
+              heldTokens={held}
+            />
+            {profilePanel}
+          </div>
         )}
         {location.page === "settings" && <UserSettings onWallet={setProfile} onToken={openToken} />}
-        {location.page === "portfolio" &&
-          (walletAddress ? (
-            <>
-              <dl className="portfolio-summary" aria-label="Account overview">
-                <div>
-                  <dt>Meme Bot account</dt>
-                  <dd>{amount(availableUsdg)} U</dd>
-                </div>
-                <div>
-                  <dt>Position value</dt>
-                  <dd>{money(positionValue)}</dd>
-                </div>
-                <div>
-                  <dt>Unrealized PnL</dt>
-                  <dd
-                    className={unrealizedPnl != null && unrealizedPnl < 0 ? "negative" : "positive"}
-                  >
-                    {money(unrealizedPnl)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Total</dt>
-                  <dd>{money(totalAccountValue)}</dd>
-                </div>
-              </dl>
+        {location.page === "portfolio" && (
+          <section className="portfolio-page">
+            <dl className="portfolio-summary" aria-label="Account overview">
+              <div data-testid="summary-available">
+                <dt>Available funds</dt>
+                <dd title={availableUsdg}>{compactMoney(availableUsdg)}</dd>
+                <button
+                  className="summary-transfer"
+                  aria-label="Transfer funds"
+                  onClick={openTransfer}
+                >
+                  <Icon name="transfer" size={14} />
+                </button>
+              </div>
+              <div data-testid="summary-position-value">
+                <dt>Position value</dt>
+                <dd>{compactMoney(positionValue)}</dd>
+              </div>
+              <div data-testid="summary-unrealized">
+                <dt>Unrealized PnL</dt>
+                <dd
+                  className={
+                    !unrealizedPnl ? undefined : unrealizedPnl < 0 ? "negative" : "positive"
+                  }
+                >
+                  {signedMoney(unrealizedPnl)}
+                </dd>
+              </div>
+              <div data-testid="summary-total">
+                <dt>Total</dt>
+                <dd>{compactMoney(totalAccountValue)}</dd>
+              </div>
+            </dl>
+            {walletAddress ? (
               <Portfolio
                 walletAddress={walletAddress}
                 explorerBaseUrl={explorer}
                 onSell={(address) => trade(address, "SELL")}
                 onToken={openToken}
+                onDiscover={() => navigate("discover")}
+                onTransfer={openTransfer}
                 refreshKey={revision}
                 onConnect={connect}
                 onFundsChange={refreshAccount}
               />
-            </>
-          ) : (
-            <section className="panel empty-state">
-              <h1>Positions / Orders</h1>
-              <p>Connect wallet to view positions and orders</p>
-              <button className="primary" onClick={() => void connect()}>
-                Connect wallet
-              </button>
-            </section>
-          ))}
-        {location.page === "token" && (
+            ) : (
+              <EmptyState>
+                <button className="primary" onClick={() => void connect()}>
+                  Connect wallet
+                </button>
+              </EmptyState>
+            )}
+          </section>
+        )}
+        {tokenPage && (
           <>
             {tokenError && (
               <p role="alert" className="error">
@@ -409,6 +492,8 @@ function Workspace({
               <div className="trading-screen">
                 <Discover
                   compact
+                  query={query}
+                  activeToken={location.address}
                   onToken={openToken}
                   onQuickBuy={(value, amountIn) => trade(value.tokenAddress, "BUY", amountIn)}
                   onQuickAmountChange={setActiveQuickBuyAmount}
@@ -439,6 +524,15 @@ function Workspace({
                   explorerBaseUrl={explorer}
                   onSell={(address) => trade(address, "SELL")}
                   accountRevision={revision}
+                  positionCount={
+                    summary
+                      ? summary.positions.filter(
+                          (position) =>
+                            position.tokenAddress.toLowerCase() ===
+                            token.tokenAddress.toLowerCase(),
+                        ).length
+                      : undefined
+                  }
                 >
                   <TradingPanel
                     key={`${walletAddress ?? "guest"}:${token.tokenAddress}`}
@@ -446,6 +540,7 @@ function Workspace({
                     account={summary}
                     walletAddress={walletAddress}
                     onConnect={connect}
+                    onTransfer={openTransfer}
                     quickBuyAmounts={user.quickBuyAmounts}
                     onAccountRefresh={refreshAccount}
                     quickRequest={
@@ -468,20 +563,13 @@ function Workspace({
           </>
         )}
       </main>
-      <footer className="app-footer">
-        <span>Robinhood Chain · Memebot</span>
-      </footer>
-      {profileAddress && (
-        <WalletProfile
-          key={`${profileAddress}:${walletAddress ?? "guest"}`}
-          address={profileAddress}
-          onClose={() => {
-            setProfile(undefined);
-            if (location.page === "wallet") navigate("activity");
-          }}
-          onToken={openToken}
-          onTrade={trade}
-          quickBuyAmount={activeQuickBuyAmount}
+      {location.page !== "activity" && location.page !== "wallet" && profilePanel}
+      {transferOpen && (
+        <TransferDialog
+          refreshKey={revision}
+          onConnect={connect}
+          onChange={refreshAccount}
+          onClose={() => setTransferOpen(false)}
         />
       )}
     </div>

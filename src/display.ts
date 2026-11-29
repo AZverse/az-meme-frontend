@@ -28,7 +28,35 @@ export function compactMoney(value: Numeric): string {
   if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)))
     return "—";
   if (Math.abs(Number(value)) < 1000) return money(value);
-  return `$${Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(Number(value))}`;
+  // At most four significant digits and two decimals: $955.6K, $9.83K, $7.68M.
+  const [significant, fixed] = [{ maximumSignificantDigits: 4 }, { maximumFractionDigits: 2 }].map(
+    (digits) =>
+      Intl.NumberFormat("en-US", { notation: "compact", ...digits }).format(Number(value)),
+  );
+  return `$${significant!.length <= fixed!.length ? significant : fixed}`;
+}
+/** Price moves and PnL ratios: always signed, one decimal ("+6.2%", "-8.8%"). */
+export function change(value: Numeric): string {
+  if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)))
+    return "—";
+  const n = Number(value);
+  const fixed = Math.abs(n).toLocaleString("en-US", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  return `${n > 0 && fixed !== "0.0" ? "+" : n < 0 && fixed !== "0.0" ? "-" : ""}${fixed}%`;
+}
+/** Signed USD amount for PnL ("+$2K", "-$14.6"). */
+export function signedMoney(value: Numeric): string {
+  const formatted = compactMoney(value);
+  if (formatted === "—") return formatted;
+  const n = Number(value);
+  return n > 0 ? `+${formatted}` : n < 0 ? `-${formatted.replace("-", "")}` : formatted;
+}
+export function count(value: Numeric): string {
+  if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)))
+    return "—";
+  return Number(value).toLocaleString("en-US", { maximumFractionDigits: 0 });
 }
 export function percent(value: Numeric): string {
   const formatted = price(value);

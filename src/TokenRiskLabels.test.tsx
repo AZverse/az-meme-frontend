@@ -17,7 +17,7 @@ it("TokenRiskLabels: 3 related scenarios", async () => {
         token={token({ isHoneypot: true, top10HolderPct: null, devHoldingPct: "0" })}
       />,
     );
-    expect(screen.getByText("High risk")).toHaveClass("security-danger");
+    expect(screen.queryByText("High risk")).toBeNull();
     expect(screen.queryByText(/Insufficient data/)).toBeNull();
     expect(screen.getByText(/Buying is disabled/)).toBeVisible();
     expect(metric("Dev")).toHaveTextContent("0%");
@@ -59,6 +59,6 @@ it("TokenRiskLabels: 3 related scenarios", async () => {
     expect(metric("Bundlers")).toHaveTextContent("—");
     expect(metric("Rat volume share")).toHaveTextContent("95%");
     expect(metric("Bundler volume share")).toHaveTextContent("40%");
-    expect(screen.getByText("Risk unknown")).toHaveClass("security-neutral");
+    expect(screen.queryByText("Risk unknown")).toBeNull();
   })();
 });

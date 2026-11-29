@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { formatUnits } from "viem";
+import { Icon } from "./DesignIcon";
 import { price, percent } from "./display";
 import { ApiError, memeApi } from "./api";
 import {
@@ -26,6 +28,8 @@ export interface TradingPanelProps {
   account: AccountSummary | null;
   walletAddress?: string;
   onConnect?: () => Promise<boolean>;
+  /** Opens the meme-account transfer flow. */
+  onTransfer?: () => void;
   onAccountRefresh: () => void;
   quickRequest?: QuickTradeRequest | null;
   quickBuyAmounts?: readonly string[];
@@ -52,6 +56,7 @@ function TradingForm({
   account,
   walletAddress,
   onConnect,
+  onTransfer,
   onAccountRefresh,
   quickRequest,
   quickBuyAmounts = [],
@@ -68,7 +73,12 @@ function TradingForm({
   const [chosenSpend, setSpend] = useState<SpendCurrency | null>(null);
   const spend: SpendCurrency =
     chosenSpend ??
-    [...spendCurrencies].sort((a, b) => compareAmounts(ledgerAvailable(b), ledgerAvailable(a)))[0]!;
+    [...spendCurrencies].sort(
+      (a, b) =>
+        compareAmounts(ledgerAvailable(b), ledgerAvailable(a)) ||
+        // Equal balances fall back to USDG, the settlement asset.
+        Number(b === "USDG") - Number(a === "USDG"),
+    )[0]!;
   const [amount, setAmount] = useState(() => quickBuyAmounts[0] ?? "");
   const [quote, setQuote] = useState<ValidQuote | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,6 +96,13 @@ function TradingForm({
   const [transaction, setTransaction] = useState<AccountTransaction | null>(null);
   const [now, setNow] = useState(Date.now());
   const [quoteRetry, setQuoteRetry] = useState(0);
+  // null keeps the server's automatic slippage.
+  const [slippageBps, setSlippageBps] = useState<number | null>(null);
+  const [slippageOpen, setSlippageOpen] = useState(false);
+  const slippageTerms = useMemo<Pick<QuoteRequest, "slippageMode" | "slippageBps">>(
+    () => (slippageBps === null ? {} : { slippageMode: "MANUAL", slippageBps }),
+    [slippageBps],
+  );
   const busyRef = useRef(false);
   const active = useRef(new AbortController());
   const lastQuick = useRef<string | null>(null);
@@ -168,6 +185,7 @@ function TradingForm({
         settlementAsset: "USDG",
         amountIn: amount,
         purpose: "ESTIMATE",
+        ...slippageTerms,
       };
       void memeApi
         .createQuote(draft, controller.signal)
@@ -188,7 +206,17 @@ function TradingForm({
       controller.abort();
       setQuoting(false);
     };
-  }, [side, amount, walletAddress, busy, pendingId, token.tokenAddress, invalidReason, quoteRetry]);
+  }, [
+    side,
+    amount,
+    walletAddress,
+    busy,
+    pendingId,
+    token.tokenAddress,
+    invalidReason,
+    quoteRetry,
+    slippageTerms,
+  ]);
 
   useEffect(() => {
     if (!quote) return;
@@ -215,6 +243,7 @@ function TradingForm({
         settlementAsset: "USDG",
         amountIn: input,
         purpose: "ESTIMATE",
+        ...slippageTerms,
       };
       try {
         const estimate =
@@ -261,7 +290,7 @@ function TradingForm({
         if (!signal.aborted) setBusy(false);
       }
     },
-    [invalidReason, quote, spend, token.tokenAddress, tradingEnabled, walletAddress],
+    [invalidReason, quote, spend, token.tokenAddress, tradingEnabled, walletAddress, slippageTerms],
   );
 
   useEffect(() => {
@@ -284,7 +313,6 @@ function TradingForm({
   )[errorCode ?? ""];
   const invalid = invalidReason(side, amount);
   const expired = quote !== null && quote.expiresAt <= now;
-  const amountUnit = side === "BUY" ? spend : symbol;
   const maxAmount = side === "BUY" ? spendBalance : ownBalance;
   const canUseMax =
     maxAmount !== null && /^\d+(?:\.\d+)?$/.test(maxAmount) && compareAmounts(maxAmount, "0") > 0;
@@ -298,11 +326,33 @@ function TradingForm({
       : transaction?.status === "FAILED"
         ? "Failed"
         : "Processing";
+  const outUnit = side === "BUY" ? symbol : "USDG";
+  const quota = account?.quota;
+  const quoteDetail = quote
+    ? [
+        `Expected received ${price(quote.targetOut)} ${outUnit}`,
+        `Route ${
+          quote.routeHops?.map((hop) => hop.venue).join(" → ") ||
+          quote.routePools?.map((pool) => pool.poolType).join(" → ") ||
+          "confirmed at prepare"
+        }`,
+        expired
+          ? "Quote expired. Refreshes on submit"
+          : `Quote expires in ${Math.max(0, Math.ceil((quote.expiresAt - now) / 1000))}s`,
+      ].join("\n")
+    : undefined;
+  const slippageText = quote
+    ? `${slippageBps === null ? "Auto " : ""}${quote.slippageBps / 100}%`
+    : slippageBps === null
+      ? "Auto"
+      : `${slippageBps / 100}%`;
+  const locked = busy || Boolean(pendingId);
   return (
-    <section className="panel trading-panel" aria-label="Trade">
-      <div className="tabs" role="tablist" aria-label="Trade side">
+    <section className="trading-panel" aria-label="Trade" data-testid="trade-panel">
+      <div className="side-switch" role="tablist" aria-label="Trade side">
         <button
           role="tab"
+          className="side-buy"
           aria-selected={side === "BUY"}
           onClick={() => {
             setSide("BUY");
@@ -315,6 +365,7 @@ function TradingForm({
         </button>
         <button
           role="tab"
+          className="side-sell"
           aria-selected={side === "SELL"}
           onClick={() => {
             setSide("SELL");
@@ -326,43 +377,29 @@ function TradingForm({
           Sell
         </button>
       </div>
-      <p className="trade-balance-row">
-        <span className="trade-balance-label">Available</span>
+      <p className="trade-balance-row" data-testid="trade-available">
+        <span className="trade-balance-label">Avbl:</span>
         <span className="trade-balance-value">
-          {spendBalance ?? "—"} {spend}
+          {side === "BUY" ? `${spendBalance ?? "—"} ${spend}` : `${ownBalance ?? "—"} ${symbol}`}
         </span>
+        {onTransfer && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Transfer funds"
+            onClick={onTransfer}
+          >
+            <Icon name="plus" size={14} />
+          </button>
+        )}
       </p>
-      {side === "BUY" && (
-        <div className="presets trade-presets" aria-label="Pay with">
-          {spendCurrencies.map((currency) => (
-            <button
-              key={currency}
-              aria-pressed={currency === spend}
-              disabled={busy || Boolean(pendingId)}
-              onClick={() => {
-                setSpend(currency);
-                setError(null);
-              }}
-            >
-              {currency} {ledgerAvailable(currency)}
-            </button>
-          ))}
-        </div>
-      )}
-      {side === "BUY" && treasury !== null && (
-        <p className="trade-wallet-balance">Treasury liquidity: {treasury} USDG</p>
-      )}
-      {side === "SELL" && (
-        <p className="trade-wallet-balance">
-          Your balance: {ownBalance ?? "—"} {symbol}
-        </p>
-      )}
       <div className="trade-amount-control">
         <input
           aria-label="Trade amount"
+          placeholder="Quantity"
           inputMode="decimal"
           value={amount}
-          disabled={busy || Boolean(pendingId)}
+          disabled={locked}
           onChange={(e) => {
             setAmount(e.target.value);
             setError(null);
@@ -371,7 +408,7 @@ function TradingForm({
         <button
           type="button"
           className="trade-max-button"
-          disabled={!canUseMax || busy || Boolean(pendingId)}
+          disabled={!canUseMax || locked}
           onClick={() => {
             if (maxAmount) {
               setAmount(maxAmount);
@@ -381,7 +418,28 @@ function TradingForm({
         >
           Max
         </button>
-        <span className="trade-amount-unit">{amountUnit}</span>
+        {side === "BUY" ? (
+          <label className="trade-unit-picker">
+            <span className="trade-amount-unit">{spend}</span>
+            <select
+              aria-label="Pay with"
+              value={spend}
+              disabled={locked}
+              onChange={(event) => {
+                setSpend(event.target.value as SpendCurrency);
+                setError(null);
+              }}
+            >
+              {spendCurrencies.map((currency) => (
+                <option key={currency} value={currency}>
+                  {currency} {ledgerAvailable(currency)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <span className="trade-amount-unit">{symbol}</span>
+        )}
       </div>
       {side === "BUY" && quickBuyAmounts.length > 0 && (
         <div className="presets trade-presets" aria-label="Buy presets">
@@ -389,7 +447,7 @@ function TradingForm({
             <button
               key={value}
               aria-pressed={value === amount}
-              disabled={busy || Boolean(pendingId)}
+              disabled={locked}
               onClick={() => {
                 setAmount(value);
                 setError(null);
@@ -401,11 +459,11 @@ function TradingForm({
         </div>
       )}
       {side === "SELL" && (
-        <div className="presets trade-presets">
-          {[25, 50, 100].map((pct) => (
+        <div className="presets trade-presets" aria-label="Sell presets">
+          {[25, 50, 75, 100].map((pct) => (
             <button
               key={pct}
-              disabled={!ownBalance || busy || Boolean(pendingId)}
+              disabled={!ownBalance || locked}
               onClick={() => {
                 const [whole, fraction = ""] = ownBalance!.split(".");
                 // The balance text drops trailing zeros, so its length understates the precision.
@@ -420,77 +478,78 @@ function TradingForm({
           ))}
         </div>
       )}
-      {quote && (
-        <dl className="quote-details">
-          <div>
-            <dt>Expected received</dt>
-            <dd
-              className="quote-amount"
-              title={`${quote.targetOut} ${side === "BUY" ? symbol : "USDG"}`}
+      <dl className="quote-details">
+        <div>
+          <dt title={quoteDetail}>
+            Minimum received <Icon name="info" size={12} />
+          </dt>
+          <dd
+            className="quote-amount"
+            data-testid="quote-min-received"
+            title={quote ? `${quote.minOut} ${outUnit}` : undefined}
+          >
+            {quote ? `${price(quote.minOut)} ${outUnit}` : "—"}
+          </dd>
+        </div>
+        <div>
+          <dt>
+            Slippage Limit <Icon name="info" size={12} />
+          </dt>
+          <dd>
+            <button
+              type="button"
+              className="slippage-edit"
+              aria-label={`Slippage limit ${slippageText}. Edit`}
+              disabled={locked}
+              onClick={() => setSlippageOpen(true)}
             >
-              {price(quote.targetOut)} {side === "BUY" ? symbol : "USDG"}
+              {slippageText} <Icon name="edit" size={12} />
+            </button>
+          </dd>
+        </div>
+        <div>
+          <dt title={quote ? `${percent(Number(quote.effectiveFeeBps) / 100)} fee` : undefined}>
+            Fee <Icon name="info" size={12} />
+          </dt>
+          <dd>
+            {quote
+              ? `≈ ${price(quote.fees.find((fee) => fee.type === "SERVICE")?.amount)} USDG`
+              : "—"}
+          </dd>
+        </div>
+        {side === "BUY" && (
+          <div>
+            <dt title={quota?.enabled ? `Limit ${price(quota.limitUsd)} USDG` : undefined}>
+              Quota <Icon name="info" size={12} />
+            </dt>
+            <dd data-testid="trade-quota">
+              {!quota ? "—" : quota.enabled ? `${price(quota.remainingBuyUsd)} USDG` : "No limit"}
             </dd>
           </div>
-          <div>
-            <dt>Minimum received</dt>
-            <dd
-              className="quote-amount"
-              title={`${quote.minOut} ${side === "BUY" ? symbol : "USDG"}`}
-            >
-              {price(quote.minOut)} {side === "BUY" ? symbol : "USDG"}
-            </dd>
-          </div>
-          <div>
-            <dt>Slippage limit</dt>
-            <dd>{(quote.slippageBps / 100).toFixed(2)}%</dd>
-          </div>
-          <div>
-            <dt>Fee</dt>
-            <dd>
-              {price(quote.fees.find((fee) => fee.type === "SERVICE")?.amount)} USDG（
-              {percent(Number(quote.effectiveFeeBps) / 100)}）
-            </dd>
-          </div>
-          <div>
-            <dt>Route</dt>
-            <dd>
-              {quote.routeHops?.map((hop) => hop.venue).join(" → ") ||
-                quote.routePools?.map((pool) => pool.poolType).join(" → ") ||
-                "Confirmed at prepare"}
-            </dd>
-          </div>
-          <div>
-            <dt>Quote expires</dt>
-            <dd>
-              {expired
-                ? "Expired. Refreshes on submit"
-                : `${Math.max(0, Math.ceil((quote.expiresAt - now) / 1000))}s`}
-            </dd>
-          </div>
-        </dl>
-      )}
+        )}
+      </dl>
       {quoting && (
         <p className="trade-status-line" role="status">
           Getting quote…
         </p>
       )}
-      {walletAddress && !busy && !pendingId && !invalid && (
-        <button
-          type="button"
-          className="trade-refresh-button"
-          onClick={() => setQuoteRetry((value) => value + 1)}
-          disabled={quoting}
-        >
-          Refresh quote
-        </button>
-      )}
       {(error || (walletAddress && invalid)) && (
         <p
           role={quoteStatus ? "status" : error ? "alert" : "status"}
           className={quoteStatus ? "muted trade-status-line" : "trade-error"}
-          title={quoteStatus ? (errorCode ?? errorMessage ?? undefined) : undefined}
+          title={errorCode ?? (quoteStatus ? (errorMessage ?? undefined) : undefined)}
         >
           {quoteStatus ?? errorMessage ?? invalid}
+          {walletAddress && error && !busy && !pendingId && !invalid && (
+            <button
+              type="button"
+              className="trade-refresh-button"
+              onClick={() => setQuoteRetry((value) => value + 1)}
+              disabled={quoting}
+            >
+              Refresh quote
+            </button>
+          )}
         </p>
       )}
       {pendingId && (
@@ -509,7 +568,7 @@ function TradingForm({
       )}
       {!walletAddress ? (
         <button
-          className="primary"
+          className={`trade-submit ${side === "BUY" ? "buy" : "sell"}`}
           onClick={() => {
             void onConnect?.();
           }}
@@ -518,7 +577,8 @@ function TradingForm({
         </button>
       ) : (
         <button
-          className="primary"
+          className={`trade-submit ${side === "BUY" ? "buy" : "sell"}`}
+          data-testid="trade-submit"
           disabled={!tradingEnabled || busy || Boolean(pendingId) || Boolean(invalid) || !quote}
           onClick={() => {
             void submit(side, amount);
@@ -527,6 +587,102 @@ function TradingForm({
           {!tradingEnabled ? "Trading not open yet" : busy ? "Processing…" : actionLabel}
         </button>
       )}
+      {slippageOpen && (
+        <SlippageDialog
+          value={slippageBps}
+          onClose={() => setSlippageOpen(false)}
+          onConfirm={(value) => {
+            setSlippageBps(value);
+            setSlippageOpen(false);
+            setError(null);
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+const SLIPPAGE_PRESETS = [500, 1000, 3000];
+/** Auto lets the server size the tolerance; a fixed value is sent as MANUAL bps. */
+export function SlippageDialog({
+  value,
+  onClose,
+  onConfirm,
+}: {
+  value: number | null;
+  onClose: () => void;
+  onConfirm: (value: number | null) => void;
+}) {
+  const [choice, setChoice] = useState<number | null | "custom">(
+    value === null || SLIPPAGE_PRESETS.includes(value) ? value : "custom",
+  );
+  const [custom, setCustom] = useState(
+    value !== null && !SLIPPAGE_PRESETS.includes(value) ? String(value / 100) : "",
+  );
+  const customBps = /^\d+(?:\.\d{1,2})?$/.test(custom) ? Math.round(Number(custom) * 100) : NaN;
+  const customValid = Number.isInteger(customBps) && customBps >= 0 && customBps <= 9999;
+  return createPortal(
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal slippage-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Slippage"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onClose();
+        }}
+      >
+        <header className="modal-header">
+          <h2>Slippage</h2>
+          <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <p className="modal-text">
+          The order will only process if the price change is within the acceptable range.
+          &apos;Auto&apos; adjusts the tolerance for each token based on market and network
+          conditions.
+        </p>
+        <div className="slippage-options">
+          <button type="button" aria-pressed={choice === null} onClick={() => setChoice(null)}>
+            Auto
+          </button>
+          {SLIPPAGE_PRESETS.map((bps) => (
+            <button
+              type="button"
+              key={bps}
+              aria-pressed={choice === bps}
+              onClick={() => setChoice(bps)}
+            >
+              {bps / 100}%
+            </button>
+          ))}
+          <label className={`slippage-custom${choice === "custom" ? " active" : ""}`}>
+            Custom
+            <input
+              aria-label="Custom slippage percent"
+              inputMode="decimal"
+              placeholder="0.0%"
+              value={custom}
+              onFocus={() => setChoice("custom")}
+              onChange={(event) => {
+                setChoice("custom");
+                setCustom(event.target.value.replace("%", ""));
+              }}
+            />
+          </label>
+        </div>
+        <button
+          type="button"
+          className="primary modal-confirm"
+          disabled={choice === "custom" && !customValid}
+          onClick={() => onConfirm(choice === "custom" ? customBps : choice)}
+        >
+          Confirm
+        </button>
+      </div>
+    </div>,
+    document.body,
   );
 }

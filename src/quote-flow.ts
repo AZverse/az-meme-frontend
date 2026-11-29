@@ -7,7 +7,7 @@ export interface QuoteRequest {
   amountIn: string;
   purpose?: "ESTIMATE" | "PREPARE_EXECUTION";
   slippageBps?: number;
-  slippageMode?: "AUTO";
+  slippageMode?: "AUTO" | "MANUAL";
   estimateId?: string;
   minAmountOut?: string;
   feeConfigVersion?: string;
@@ -114,7 +114,8 @@ export function preparationInput(request: QuoteRequest, estimate: ValidQuote): Q
     ...request,
     purpose: "PREPARE_EXECUTION",
     estimateId: estimate.quoteId,
-    slippageMode: "AUTO",
+    // Preparation must repeat the estimate's mode; a manual bps is echoed back unchanged.
+    slippageMode: request.slippageMode ?? "AUTO",
     minAmountOut: estimate.minOut,
     slippageBps: estimate.slippageBps,
     feeConfigVersion: estimate.feeConfigVersion,

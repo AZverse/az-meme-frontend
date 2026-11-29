@@ -235,9 +235,9 @@ describe("CandleChart renderability", () => {
 
       expect(engine.setCandles.mock.lastCall?.[0]).toHaveLength(volumes.length);
       expect(engine.setVolumes).toHaveBeenLastCalledWith([
-        { time: 100, value: 0, color: "#39d98a55" },
-        { time: 160, value: 0.42, color: "#39d98a55" },
-        { time: 220, value: chartBound, color: "#39d98a55" },
+        { time: 100, value: 0, color: "#1ecb9b55" },
+        { time: 160, value: 0.42, color: "#1ecb9b55" },
+        { time: 220, value: chartBound, color: "#1ecb9b55" },
       ]);
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
     })();
@@ -327,7 +327,7 @@ describe("CandleChart renderability", () => {
       );
 
       expect(engine.setVolumes).toHaveBeenLastCalledWith([
-        { time: 100, value: 0.42, color: "#39d98a55" },
+        { time: 100, value: 0.42, color: "#1ecb9b55" },
       ]);
       expect(engine.setCandles.mock.lastCall?.[0]).toHaveLength(2);
     })();
@@ -348,7 +348,7 @@ describe("CandleChart renderability", () => {
       ).not.toThrow();
 
       expect(engine.setVolumes).toHaveBeenLastCalledWith([
-        { time: 100, value: 0.42, color: "#39d98a55" },
+        { time: 100, value: 0.42, color: "#1ecb9b55" },
       ]);
       expect(engine.setCandles.mock.lastCall?.[0]).toHaveLength(2);
       expect(screen.queryByRole("status")).not.toBeInTheDocument();

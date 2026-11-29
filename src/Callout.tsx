@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { requestPublicMarket } from "./api";
-import { percent } from "./display";
+import { change } from "./display";
 
 export interface CalloutItem {
   uid: string;
@@ -172,7 +172,7 @@ export default function Views({
                                   Number(item.holding.pnlPct) >= 0 ? "positive" : "negative"
                                 }
                               >
-                                {percent(Number(item.holding.pnlPct) * 100)}
+                                {change(Number(item.holding.pnlPct) * 100)}
                               </span>
                             </>
                           )}

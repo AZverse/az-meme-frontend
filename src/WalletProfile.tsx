@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { formatUnits } from "viem";
-import { DesignIcon } from "./DesignIcon";
-import { amount, money, walletTradeTime, safeUrl, shortAddress } from "./display";
+import { ApiError } from "./api";
+import { DesignIcon, EmptyState, Icon } from "./DesignIcon";
+import {
+  amount,
+  change,
+  compactMoney,
+  money,
+  relativeTime,
+  safeUrl,
+  shortAddress,
+  signedMoney,
+} from "./display";
 import { WalletExplorerLink } from "./WalletExplorerLink";
 import { walletApi } from "./wallet-api";
 import { useUserState } from "./user-state";
@@ -18,6 +28,12 @@ export interface WalletProfileProps {
   onToken: (address: string) => void;
   onTrade?: (token: string, side: "BUY" | "SELL", amountIn?: string) => void;
   quickBuyAmount?: string;
+  /** Docked beside the Smart Money list instead of floating over the page. */
+  docked?: boolean;
+}
+function xHandle(url: string): string {
+  const handle = new URL(url).pathname.split("/").filter(Boolean)[0];
+  return handle ? `@${handle}` : "Profile";
 }
 function displayedQuantity(position: WalletPosition): string | null | undefined {
   return !position.quantityComplete || position.quantityAtomic === null
@@ -39,6 +55,7 @@ function ProfileContent({
   onToken,
   onTrade,
   quickBuyAmount = "",
+  docked = false,
 }: WalletProfileProps) {
   const [profile, setProfile] = useState<WalletProfileData | null>(null);
   const [positions, setPositions] = useState<WalletPosition[]>([]);
@@ -48,7 +65,7 @@ function ProfileContent({
   const [activityCursor, setActivityCursor] = useState<ActivityCursor | null>(null);
   const [loading, setLoading] = useState(true);
   const [paging, setPaging] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [addressCopied, setAddressCopied] = useState(false);
   const [revision, setRevision] = useState(0);
   const request = useRef<AbortController | null>(null);
@@ -78,8 +95,7 @@ function ProfileContent({
       const failed = [profileResult, positionsResult, activitiesResult].find(
         (result) => result.status === "rejected",
       );
-      if (failed?.status === "rejected")
-        setError(failed.reason instanceof Error ? failed.reason.message : "Wallet unavailable");
+      if (failed?.status === "rejected") setError(failed.reason);
       setLoading(false);
     });
     return () => controller.abort();
@@ -97,7 +113,7 @@ function ProfileContent({
         if (page.projectionCoverage === "PARTIAL_LEGACY_UNCONFIRMED") setPartialHoldings(true);
       })
       .catch((cause: unknown) => {
-        if (!signal.aborted) setError(cause instanceof Error ? cause.message : "Positions failed");
+        if (!signal.aborted) setError(cause);
       })
       .finally(() => {
         if (!signal.aborted) setPaging(null);
@@ -115,7 +131,7 @@ function ProfileContent({
         setActivityCursor(page.nextCursor);
       })
       .catch((cause: unknown) => {
-        if (!signal.aborted) setError(cause instanceof Error ? cause.message : "Trades failed");
+        if (!signal.aborted) setError(cause);
       })
       .finally(() => {
         if (!signal.aborted) setPaging(null);
@@ -134,28 +150,36 @@ function ProfileContent({
   );
   return (
     <aside
-      className="profile-drawer panel"
+      className={`profile-drawer${docked ? " docked" : ""}`}
       role="dialog"
-      aria-modal="true"
+      aria-modal={docked ? undefined : "true"}
       aria-label="Wallet profile"
+      data-testid="wallet-profile"
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
       }}
     >
-      <header className="toolbar">
-        <h2>Wallet profile</h2>
-        <button type="button" onClick={onClose} aria-label="Close wallet profile">
-          ×
-        </button>
-      </header>
+      <button
+        type="button"
+        className="profile-close icon-button"
+        onClick={onClose}
+        aria-label="Close wallet profile"
+      >
+        <Icon name="close" />
+      </button>
       <div className="profile-identity">
-        {avatar ? (
-          <img className="wallet-avatar" src={avatar} alt="" />
-        ) : (
-          <span className="wallet-avatar wallet-avatar-placeholder" aria-hidden="true">
-            {address.slice(2, 3).toUpperCase()}
-          </span>
-        )}
+        <span className="wallet-avatar" aria-hidden="true">
+          {(profile?.name || address.slice(2, 3)).slice(0, 1).toUpperCase()}
+          {avatar && (
+            <img
+              src={avatar}
+              alt=""
+              onError={(event) => {
+                event.currentTarget.style.display = "none";
+              }}
+            />
+          )}
+        </span>
         <div className="profile-copy">
           <div className="profile-name-row">
             <h3>{profile?.name || shortAddress(address)}</h3>
@@ -164,57 +188,73 @@ function ProfileContent({
                 {label === "SMART_MONEY" ? "Smart money" : "KOL"}
               </span>
             ))}
+            <PrivateProfile
+              address={address}
+              onFollowChanged={() => setRevision((value) => value + 1)}
+            />
           </div>
-          <button
-            type="button"
-            className="wallet-address-button"
-            title={address}
-            aria-label={`Copy wallet address ${address}`}
-            onClick={() => {
-              void navigator.clipboard.writeText(address).then(
-                () => setAddressCopied(true),
-                () => setAddressCopied(false),
-              );
-            }}
-          >
-            <code>{shortAddress(address)}</code>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <rect x="5.5" y="5.5" width="7" height="7" rx="1.5" />
-              <path d="M10.5 5.5v-2a1.5 1.5 0 0 0-1.5-1.5H4.5A1.5 1.5 0 0 0 3 3.5v4.5A1.5 1.5 0 0 0 4.5 9.5h1" />
-            </svg>
-            {addressCopied && <span className="visually-hidden">Address copied</span>}
-          </button>
-          <WalletExplorerLink chainId={profile?.chainId} kind="address" value={address}>
-            Explorer
-          </WalletExplorerLink>
+          <div className="profile-address-row">
+            <button
+              type="button"
+              className="wallet-address-button"
+              title={address}
+              aria-label={`Copy wallet address ${address}`}
+              onClick={() => {
+                void navigator.clipboard.writeText(address).then(
+                  () => setAddressCopied(true),
+                  () => setAddressCopied(false),
+                );
+              }}
+            >
+              <code>{shortAddress(address)}</code>
+              <Icon name="copy" size={12} />
+              {addressCopied && <span className="visually-hidden">Address copied</span>}
+            </button>
+            <WalletExplorerLink chainId={profile?.chainId} kind="address" value={address}>
+              Explorer
+            </WalletExplorerLink>
+          </div>
           {xUrl && (
             <div className="profile-meta">
               <a href={xUrl} target="_blank" rel="noreferrer">
-                𝕏 Profile
+                𝕏 {xHandle(xUrl)}
               </a>
             </div>
           )}
         </div>
-        <PrivateProfile
-          address={address}
-          onFollowChanged={() => setRevision((value) => value + 1)}
-        />
       </div>
       {loading && (
         <p className="profile-loading" role="status">
           Loading wallet…
         </p>
       )}
-      {error && (
-        <p className="profile-error" role="alert">
-          {error}{" "}
+      {error != null && (
+        <p
+          className="profile-error"
+          role="alert"
+          title={error instanceof ApiError ? `${error.code}: ${error.message}` : undefined}
+        >
+          {/* Server codes stay in the title; the panel shows one short line. */}
+          {error instanceof ApiError
+            ? "Some wallet data is unavailable"
+            : error instanceof Error
+              ? error.message
+              : "Wallet unavailable"}{" "}
           <button type="button" onClick={() => setRevision((value) => value + 1)}>
             Retry
           </button>
         </p>
       )}
       <div className="stat-grid" aria-busy={loading}>
-        <div className={Number(stats?.realizedPnlUsd) < 0 ? "negative" : undefined}>
+        <div
+          className={
+            stats?.realizedPnlUsd == null
+              ? undefined
+              : Number(stats.realizedPnlUsd) < 0
+                ? "negative"
+                : "positive"
+          }
+        >
           <span title="7d realized PnL" aria-label="7d realized PnL">
             7d PnL
           </span>
@@ -224,7 +264,7 @@ function ProfileContent({
             ) : stats?.realizedPnlUsd == null ? (
               "—"
             ) : (
-              money(stats.realizedPnlUsd)
+              signedMoney(stats.realizedPnlUsd)
             )}
           </strong>
         </div>
@@ -247,7 +287,15 @@ function ProfileContent({
             <small>Incomplete history</small>
           )}
         </div>
-        <div className={Number(profile?.unrealizedPnlUsd) < 0 ? "negative" : undefined}>
+        <div
+          className={
+            profile?.unrealizedPnlUsd == null
+              ? undefined
+              : Number(profile.unrealizedPnlUsd) < 0
+                ? "negative"
+                : "positive"
+          }
+        >
           <span>Unrealized PnL</span>
           <strong aria-label="Unrealized PnL">
             {loading ? (
@@ -255,7 +303,7 @@ function ProfileContent({
             ) : profile?.unrealizedPnlUsd == null ? (
               "—"
             ) : (
-              money(profile.unrealizedPnlUsd)
+              signedMoney(profile.unrealizedPnlUsd)
             )}
           </strong>
         </div>
@@ -264,6 +312,14 @@ function ProfileContent({
       {partialHoldings && <p role="status">Some historical holdings cannot be verified.</p>}
       <div className="table-scroll wallet-holdings-scroll">
         <table className="wallet-holdings-table">
+          <thead>
+            <tr>
+              <th>Token</th>
+              <th>Value</th>
+              <th>PnL%</th>
+              <th>Quick buy</th>
+            </tr>
+          </thead>
           <tbody>
             {holdings.map((position) => {
               const incomplete = !position.quantityComplete || position.quantityAtomic === null;
@@ -355,7 +411,7 @@ function ProfileContent({
                         : undefined
                     }
                   >
-                    {position.valueUsd == null ? "—" : money(position.valueUsd)}
+                    {compactMoney(position.valueUsd)}
                   </td>
                   <td
                     className={`holding-pnl ${
@@ -368,7 +424,7 @@ function ProfileContent({
                     title={pnlDescription}
                     aria-label={pnlDescription}
                   >
-                    {displayedPnlPercent ?? "—"}
+                    {pnlPercent == null ? "—" : change(pnlPercent)}
                   </td>
                   <td className="holding-action">
                     {onTrade && (
@@ -394,7 +450,7 @@ function ProfileContent({
           </tbody>
         </table>
       </div>
-      {!loading && !holdings.length && <p className="empty-state">No positions</p>}
+      {!loading && !holdings.length && <EmptyState title="No positions" />}
       {positionCursor && (
         <button
           type="button"
@@ -408,6 +464,14 @@ function ProfileContent({
       <h3 className="profile-section-title">Trades</h3>
       <div className="table-scroll">
         <table className="wallet-trades-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Side</th>
+              <th>Token</th>
+              <th>Trade value</th>
+            </tr>
+          </thead>
           <tbody>
             {activities.map((activity) => (
               <tr key={activity.eventId}>
@@ -416,7 +480,7 @@ function ProfileContent({
                   title={new Date(activity.timestampMs).toLocaleString()}
                 >
                   <WalletExplorerLink chainId={activity.chainId} kind="tx" value={activity.txHash}>
-                    {walletTradeTime(activity.timestampMs)}
+                    {relativeTime(activity.timestampMs)}
                   </WalletExplorerLink>
                 </td>
                 <td className={`wallet-trade-side trade-side-${activity.kind}`}>
@@ -458,14 +522,14 @@ function ProfileContent({
                       : `Fill MC ${money(activity.marketCapUsd)}`
                   }
                 >
-                  {activity.amountUsd == null ? "—" : money(activity.amountUsd)}
+                  {compactMoney(activity.amountUsd)}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {!loading && !activities.length && <p className="empty-state">No activity</p>}
+      {!loading && !activities.length && <EmptyState title="No activity" />}
       {activityCursor && (
         <button
           type="button"
@@ -525,10 +589,7 @@ function PrivateProfile({
               disabled={state.loading || Boolean(state.error)}
               onClick={() => setNoteOpen((value) => !value)}
             >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="m3 11.8-.5 2.2 2.2-.5 7.9-7.9-1.7-1.7Z" />
-                <path d="m10.2 4.6 1.7 1.7" />
-              </svg>
+              <Icon name="edit" size={14} />
             </button>
           </div>
           {noteOpen && !state.loading && !state.error && (

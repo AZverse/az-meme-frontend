@@ -180,6 +180,14 @@ export interface AccountSummary {
     costUsd: string | null;
     valueUsd: string | null;
   }>;
+  /** Net-buy quota from MEME_USER_MAX_BUY_USD; `enabled: false` means no limit. */
+  quota?: {
+    enabled: boolean;
+    limitUsd: string | null;
+    remainingBuyUsd: string | null;
+    netBoughtUsd?: string;
+    inFlightBuyUsd?: string;
+  };
 }
 
 export interface GasEstimate {

@@ -121,7 +121,7 @@ it("token-details: 5 related scenarios", async () => {
     expect(screen.getByRole("tab", { name: "Positions" })).toBeVisible();
     for (const period of ["1s", "30s", "1m", "5m", "15m", "1h", "4h", "1d"])
       expect(screen.getByRole("button", { name: period })).toBeVisible();
-    for (const label of ["Smart", "KOL", "My Trades"])
+    for (const label of ["Smart money", "KOL", "My trades"])
       expect(screen.getByRole("checkbox", { name: label })).toBeChecked();
     expect(screen.getByTestId("chart")).toHaveAttribute("data-markers", "1");
     expect(screen.getByRole("tab", { name: "Views" })).toBeVisible();
@@ -490,7 +490,7 @@ it("keeps logo out of layout until loaded, hides failures and resets for each UR
   const { container, rerender } = render(<TokenDetails token={first} onProfile={vi.fn()} />);
   fireEvent.click(screen.getByRole("tab", { name: "Trades" }));
   await screen.findByRole("button", { name: `View wallet ${b}` });
-  const logo = () => container.querySelector(".token-logo") as HTMLImageElement;
+  const logo = () => container.querySelector(".token-logo img") as HTMLImageElement;
   expect(logo()).not.toBeVisible();
   expect(screen.getByRole("heading", { name: "TEST Test" })).toBeVisible();
   expect(screen.getByTitle(a)).toBeVisible();

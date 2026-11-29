@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { memeApi } from "./api";
-import { amount, price, money, safeUrl, shortAddress } from "./display";
-import { MemeFunds } from "./MemeFunds";
+import { amount, price, money, safeUrl, shortAddress, signedMoney } from "./display";
+import { EmptyState } from "./DesignIcon";
+import { MemeAssets } from "./MemeFunds";
 import { forgetExecution, pendingExecutionId } from "./transaction-tracker";
 import type { AccountSummary, AccountTransaction } from "./types";
 
@@ -14,16 +15,13 @@ export interface PortfolioProps {
   tokenFilter?: string;
   onConnect?: () => Promise<boolean>;
   onFundsChange?: () => void;
+  /** Assets row "Trade" goes back to the token list. */
+  onDiscover?: () => void;
+  onTransfer?: () => void;
 }
 
 export function Portfolio(props: PortfolioProps) {
-  if (!props.walletAddress)
-    return (
-      <section className="panel empty">
-        <h2>Positions & Orders</h2>
-        <p>Connect wallet to view your positions and orders.</p>
-      </section>
-    );
+  if (!props.walletAddress) return <EmptyState />;
   return (
     <PortfolioAccount
       key={props.walletAddress.toLowerCase()}
@@ -41,9 +39,12 @@ function PortfolioAccount({
   refreshKey,
   tokenFilter,
   onConnect,
-  onFundsChange,
+  onDiscover,
+  onTransfer,
 }: PortfolioProps & { walletAddress: string }) {
-  const [tab, setTab] = useState<"positions" | "orders" | "funds">("positions");
+  const [tab, setTab] = useState<"assets" | "positions" | "orders">(
+    tokenFilter ? "positions" : "assets",
+  );
   const [positions, setPositions] = useState<AccountSummary["positions"] | null>(null);
   const [orderFilter, setOrderFilter] = useState<"ALL" | "CONFIRMED" | "FAILED">("ALL");
   const [orders, setOrders] = useState<AccountTransaction[] | null>(null);
@@ -101,9 +102,12 @@ function PortfolioAccount({
   );
   const explorer = safeUrl(explorerBaseUrl)?.replace(/\/$/, "");
   return (
-    <section className="panel portfolio">
+    <section className="portfolio">
       {!tokenFilter && (
-        <div className="tabs" role="tablist" aria-label="Positions and orders">
+        <div className="tabs underline-tabs" role="tablist" aria-label="Positions and orders">
+          <button role="tab" aria-selected={tab === "assets"} onClick={() => setTab("assets")}>
+            Assets
+          </button>
           <button
             role="tab"
             aria-selected={tab === "positions"}
@@ -112,35 +116,41 @@ function PortfolioAccount({
             Positions
           </button>
           <button role="tab" aria-selected={tab === "orders"} onClick={() => setTab("orders")}>
-            Order history
-          </button>
-          <button role="tab" aria-selected={tab === "funds"} onClick={() => setTab("funds")}>
-            Funds
+            Order History
           </button>
         </div>
       )}
-      {tab === "funds" ? (
-        <MemeFunds refreshKey={refreshKey} onConnect={onConnect} onChange={onFundsChange} />
+      {tab === "assets" ? (
+        <MemeAssets
+          refreshKey={refreshKey}
+          onConnect={onConnect}
+          onTrade={onDiscover}
+          onTransfer={onTransfer}
+        />
       ) : tab === "positions" ? (
         <>
           {positionError && <p role="alert">{positionError}</p>}
           {!positions && !positionError && <p role="status">Loading positions…</p>}
-          {visiblePositions?.length === 0 && <p className="empty">No positions</p>}
+          {visiblePositions?.length === 0 && <EmptyState title="No positions" />}
           {visiblePositions && visiblePositions.length > 0 && (
             <div className="table-scroll">
-              <table className="positions-table">
+              <table className="data-table positions-table">
                 <thead>
                   <tr>
                     <th>Token</th>
                     <th>Amount</th>
                     <th>Value</th>
                     <th>PnL</th>
-                    <th />
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visiblePositions.map((position) => {
                     const owned = Number(position.available) > 0;
+                    const pnl =
+                      position.valueUsd != null && position.costUsd != null
+                        ? Number(position.valueUsd) - Number(position.costUsd)
+                        : null;
                     return (
                       <tr key={position.tokenAddress}>
                         <td>
@@ -159,12 +169,8 @@ function PortfolioAccount({
                           )}
                         </td>
                         <td>{money(position.valueUsd)}</td>
-                        <td>
-                          {money(
-                            position.valueUsd != null && position.costUsd != null
-                              ? Number(position.valueUsd) - Number(position.costUsd)
-                              : null,
-                          )}
+                        <td className={pnl == null ? undefined : pnl < 0 ? "negative" : "positive"}>
+                          {signedMoney(pnl)}
                         </td>
                         <td>
                           <button
@@ -195,7 +201,7 @@ function PortfolioAccount({
         </>
       ) : (
         <>
-          <div className="tabs" aria-label="Order status">
+          <div className="chip-row" aria-label="Order status">
             {(
               [
                 ["ALL", "All"],
@@ -214,10 +220,10 @@ function PortfolioAccount({
           </div>
           {orderError && <p role="alert">{orderError}</p>}
           {!orders && !orderError && <p role="status">Loading orders…</p>}
-          {visibleOrders?.length === 0 && <p className="empty">No orders</p>}
+          {visibleOrders?.length === 0 && <EmptyState title="No orders" />}
           {visibleOrders && visibleOrders.length > 0 && (
             <div className="table-scroll">
-              <table className="orders-table">
+              <table className="data-table orders-table">
                 <thead>
                   <tr>
                     <th>Time</th>

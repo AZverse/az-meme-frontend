@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ApiError,
   hasAzToken,
@@ -11,6 +12,8 @@ import {
   type PeerAccountType,
 } from "./api";
 import { compareAmounts } from "./quote-flow";
+import { EmptyState, Icon } from "./DesignIcon";
+import { amount as displayAmount, money } from "./display";
 
 export interface MemeFundsProps {
   refreshKey?: number;
@@ -129,38 +132,6 @@ export function MemeFunds({ refreshKey, onConnect, onChange }: MemeFundsProps) {
   return (
     <section className="meme-funds" aria-label="Meme account funds">
       {loadError && <p role="alert">{loadError}</p>}
-      <div className="table-scroll">
-        <table className="funds-table">
-          <thead>
-            <tr>
-              <th>Currency</th>
-              <th>Total</th>
-              <th>Available</th>
-              <th>Frozen (trade / withdraw)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(balances ?? []).map((row) => (
-              <tr key={row.currency}>
-                <td>{row.currency}</td>
-                <td>{row.total}</td>
-                <td>{row.available}</td>
-                <td>
-                  {row.frozen} ({row.tradeFrozen} / {row.withdrawFrozen})
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!balances && !loadError && <p role="status">Loading balances…</p>}
-      {quota?.enabled && (
-        <p className="muted">
-          Net buy quota: {quota.netBoughtUsd} / {quota.limitUsd} U used, {quota.remainingBuyUsd} U
-          left
-        </p>
-      )}
-
       <form
         className="funds-transfer"
         aria-label="Transfer"
@@ -235,6 +206,38 @@ export function MemeFunds({ refreshKey, onConnect, onChange }: MemeFundsProps) {
         {submitError && <p role="alert">{submitError}</p>}
       </form>
 
+      <div className="table-scroll">
+        <table className="funds-table">
+          <thead>
+            <tr>
+              <th>Currency</th>
+              <th>Total</th>
+              <th>Available</th>
+              <th>Frozen (trade / withdraw)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(balances ?? []).map((row) => (
+              <tr key={row.currency}>
+                <td>{row.currency}</td>
+                <td>{row.total}</td>
+                <td>{row.available}</td>
+                <td>
+                  {row.frozen} ({row.tradeFrozen} / {row.withdrawFrozen})
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!balances && !loadError && <p role="status">Loading balances…</p>}
+      {quota?.enabled && (
+        <p className="muted">
+          Net buy quota: {quota.netBoughtUsd} / {quota.limitUsd} U used, {quota.remainingBuyUsd} U
+          left
+        </p>
+      )}
+
       <h3>Transfers</h3>
       <div className="table-scroll">
         <table className="transfers-table">
@@ -303,6 +306,126 @@ export function MemeFunds({ refreshKey, onConnect, onChange }: MemeFundsProps) {
       </div>
       {bills?.length === 0 && <p className="empty">No bills</p>}
     </section>
+  );
+}
+
+/** Positions & Orders "Assets": meme-account stablecoins, each counted 1:1 as U. */
+export function MemeAssets({
+  refreshKey,
+  onConnect,
+  onTrade,
+  onTransfer,
+}: {
+  refreshKey?: number;
+  onConnect?: () => Promise<boolean>;
+  onTrade?: () => void;
+  onTransfer?: () => void;
+}) {
+  const [balances, setBalances] = useState<MemeBalance[] | null>(null);
+  const [loadError, setLoadError] = useState<ApiError | Error | null>(null);
+  const loggedIn = hasAzToken();
+  useEffect(() => {
+    if (!loggedIn) return;
+    let active = true;
+    setLoadError(null);
+    void memeAccountApi
+      .balances()
+      .then((summary) => {
+        if (active) setBalances(summary.balances);
+      })
+      .catch((cause: unknown) => {
+        if (active) setLoadError(cause instanceof Error ? cause : new Error(String(cause)));
+      });
+    return () => {
+      active = false;
+    };
+  }, [loggedIn, refreshKey]);
+  if (!loggedIn)
+    return (
+      <EmptyState>
+        <button className="primary" onClick={() => void onConnect?.()}>
+          Log in to AZ
+        </button>
+      </EmptyState>
+    );
+  return (
+    <div className="meme-assets">
+      {loadError && (
+        <p
+          role="alert"
+          className="error"
+          title={loadError instanceof ApiError ? loadError.code : undefined}
+        >
+          Balances unavailable
+        </p>
+      )}
+      {!balances && !loadError && <p role="status">Loading balances…</p>}
+      {balances && (
+        <div className="table-scroll">
+          <table className="data-table assets-table" data-testid="assets-table">
+            <thead>
+              <tr>
+                <th>Assets</th>
+                <th>Amount</th>
+                <th>Price</th>
+                <th>Value</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {balances.map((row) => (
+                <tr key={row.currency} data-testid="asset-row">
+                  <td>
+                    <span className="asset-name">
+                      <span className={`token-avatar asset-${row.currency.toLowerCase()}`}>
+                        {row.currency.slice(0, 1)}
+                      </span>
+                      {row.currency}
+                    </span>
+                  </td>
+                  <td title={`Available ${row.available} · Frozen ${row.frozen}`}>
+                    {displayAmount(row.total)}
+                  </td>
+                  <td>$1</td>
+                  <td>{money(row.total)}</td>
+                  <td className="row-actions">
+                    <button onClick={onTrade}>Trade</button>
+                    <button onClick={onTransfer}>Transfer</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Header and Assets "Transfer": the meme-account funds flow in a dialog. */
+export function TransferDialog({ onClose, ...props }: MemeFundsProps & { onClose: () => void }) {
+  return createPortal(
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal transfer-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Transfer"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onClose();
+        }}
+      >
+        <header className="modal-header">
+          <h2>Transfer</h2>
+          <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <MemeFunds {...props} />
+      </div>
+    </div>,
+    document.body,
   );
 }
 

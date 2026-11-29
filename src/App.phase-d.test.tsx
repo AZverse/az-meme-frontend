@@ -1,7 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ getConfig: vi.fn(), getToken: vi.fn(), getAccount: vi.fn() }));
-vi.mock("./api", () => ({ memeApi: api }));
+vi.mock("./api", () => ({
+  memeApi: api,
+  errorSummary: (cause: Error) => ({ text: cause.message }),
+}));
 vi.mock("./wallet-api", () => ({
   walletApi: { positions: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) },
 }));
@@ -95,14 +98,18 @@ it("shows real account totals and leaves incomplete PnL unknown", async () => {
     quoteBalances: [{ asset: "USDG", available: "12" }],
     positions: [{ tokenAddress: `0x${"2".repeat(40)}`, valueUsd: "30", costUsd: null }],
   });
+  window.location.hash = "portfolio";
   const { container } = render(<App walletAddress={`0x${"1".repeat(40)}`} />);
   await waitFor(() =>
-    expect(container.querySelector(".account-overview")).toHaveTextContent("$30"),
+    expect(screen.getByTestId("summary-position-value")).toHaveTextContent("$30"),
   );
-  expect(container.querySelector(".account-overview")).toHaveTextContent("Unrealized Pnl—");
+  expect(screen.getByTestId("summary-unrealized")).toHaveTextContent("Unrealized PnL—");
+  expect(screen.getByTestId("summary-total")).toHaveTextContent("$42");
+  expect(container.querySelector(".account-overview")).toHaveTextContent("Available12 USDG");
+  expect(screen.getByTestId("main-tab-portfolio")).toHaveTextContent("Positions & Orders(1)");
   cleanup();
   render(<App />);
-  expect(document.querySelector(".account-overview")).toHaveTextContent("Available—");
+  expect(document.querySelector(".account-overview")).toHaveTextContent("Available— USDG");
 });
 
 it("opens a public wallet deep link without loading private account data", async () => {

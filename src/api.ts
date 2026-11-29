@@ -70,6 +70,12 @@ export class ApiError extends Error {
   }
 }
 
+/** One short line for the page; the server code and message stay available as a title. */
+export function errorSummary(cause: unknown, fallback: string): { text: string; title?: string } {
+  if (cause instanceof ApiError)
+    return { text: fallback, title: `${cause.code}: ${cause.message}` };
+  return { text: cause instanceof Error && cause.message ? cause.message : fallback };
+}
 export function setSessionToken(token: string | null): void {
   sessionToken = token;
   if (typeof window !== "undefined" && window.localStorage) {

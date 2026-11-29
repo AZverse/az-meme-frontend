@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "./api";
-import { DesignIcon } from "./DesignIcon";
+import { formatUnits } from "viem";
+import { DesignIcon, EmptyState } from "./DesignIcon";
 import { compactMoney, money, relativeTime, safeUrl, shortAddress } from "./display";
 import { walletApi } from "./wallet-api";
 import { useUserState } from "./user-state";
@@ -30,6 +31,13 @@ function mergeActivities(current: WalletActivity[], latest: WalletActivity[], fr
     .sort((a, b) => b.timestampMs - a.timestampMs || b.eventId.localeCompare(a.eventId));
 }
 
+/** Average fill price of one trade: its USD value over the token quantity. */
+function executionPrice(item: WalletActivity): number | null {
+  if (item.amountUsd == null || !/^\d+$/.test(item.quantityAtomic)) return null;
+  const quantity = Number(formatUnits(BigInt(item.quantityAtomic), item.decimals));
+  const usd = Number(item.amountUsd);
+  return quantity > 0 && Number.isFinite(usd) ? usd / quantity : null;
+}
 export function ActivityFeed(props: ActivityFeedProps) {
   const state = useUserState();
   const [scope, setScope] = useState<ActivityQuery["scope"]>("ALL");
@@ -46,82 +54,81 @@ export function ActivityFeed(props: ActivityFeedProps) {
     onQuickAmountChange?.(quickAmount);
   }, [onQuickAmountChange, quickAmount]);
   return (
-    <section className="panel activity-panel">
-      <div className="toolbar activity-filters">
-        <div className="activity-toolbar-top">
-          <div className="tabs activity-scope" aria-label="Wallet category">
-            {(
-              [
-                ["ALL", "All"],
-                ["FOLLOWING", "Following"],
-                ["SMART_MONEY", "Smart Money"],
-                ["KOL", "KOL"],
-              ] as const
-            ).map(([value, label]) => (
-              <button key={value} aria-pressed={scope === value} onClick={() => setScope(value)}>
-                {value === "FOLLOWING" && <DesignIcon name="star" />}
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="activity-quick">
-            <label className="quick-presets">
-              <DesignIcon name="bolt" />
-              Quick buy{" "}
-              <select
-                disabled={!state.quickBuyAmounts.length}
-                aria-label="Activity quick buy amount"
-                value={quickAmount}
-                onChange={(event) => setQuickAmount(event.target.value)}
-              >
-                {state.quickBuyAmounts.map((value) => (
-                  <option key={value} value={value}>
-                    {value} USDG
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span className="live-label">● Live</span>
-          </div>
+    <section className="activity-panel">
+      <div className="toolbar activity-toolbar-top">
+        <div className="tabs underline-tabs activity-scope" aria-label="Wallet category">
+          {(
+            [
+              ["ALL", "All"],
+              ["FOLLOWING", "Following"],
+              ["SMART_MONEY", "Smart Money"],
+              ["KOL", "KOL"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              aria-pressed={scope === value}
+              data-testid={`activity-scope-${value}`}
+              onClick={() => setScope(value)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <div className="activity-filter-row">
-          <div className="tabs" aria-label="Trade side">
-            <span>Side</span>
-            {(
-              [
-                ["ANY", "All"],
-                ["BUY", "Buys"],
-                ["SELL", "Sells"],
-              ] as const
-            ).map(([value, label]) => (
-              <button key={value} aria-pressed={side === value} onClick={() => setSide(value)}>
-                {label}
-              </button>
+        <label className="quick-presets">
+          <DesignIcon name="bolt" />
+          Quick buy{" "}
+          <select
+            disabled={!state.quickBuyAmounts.length}
+            aria-label="Activity quick buy amount"
+            value={quickAmount}
+            onChange={(event) => setQuickAmount(event.target.value)}
+          >
+            {state.quickBuyAmounts.map((value) => (
+              <option key={value} value={value}>
+                {value} USDG
+              </option>
             ))}
-          </div>
-          <div className="tabs" aria-label="Trade amount">
-            <span>Amount</span>
-            {(
-              [
-                ["ANY", "All"],
-                ["500", "≥ $500"],
-                ["2000", "≥ $2K"],
-              ] as const
-            ).map(([value, label]) => (
-              <button key={value} aria-pressed={minUsd === value} onClick={() => setMinUsd(value)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <span className="activity-count">
-            {count
-              ? `${count.loaded}${count.complete ? "" : "+"} ${count.loaded === 1 ? "trade" : "trades"}`
-              : ""}
-          </span>
+          </select>
+        </label>
+      </div>
+      <div className="activity-filter-row">
+        <span className="filter-label">Side</span>
+        <div className="tabs segmented" aria-label="Trade side">
+          {(
+            [
+              ["ANY", "All"],
+              ["BUY", "Buys"],
+              ["SELL", "Sells"],
+            ] as const
+          ).map(([value, label]) => (
+            <button key={value} aria-pressed={side === value} onClick={() => setSide(value)}>
+              {label}
+            </button>
+          ))}
         </div>
+        <span className="filter-label">Amount</span>
+        <div className="tabs segmented" aria-label="Trade amount">
+          {(
+            [
+              ["ANY", "All"],
+              ["500", "≥ $500"],
+              ["2000", "≥ $2K"],
+            ] as const
+          ).map(([value, label]) => (
+            <button key={value} aria-pressed={minUsd === value} onClick={() => setMinUsd(value)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <span className="activity-count" data-testid="activity-count">
+          {count
+            ? `${count.loaded}${count.complete ? "" : "+"} ${count.loaded === 1 ? "trade" : "trades"}`
+            : ""}
+        </span>
       </div>
       {scope === "FOLLOWING" && !state.authenticated ? (
-        <p className="empty-state">Connect wallet to view following activity.</p>
+        <EmptyState />
       ) : (
         <FilteredFeed
           key={`${scope}:${side}:${minUsd}`}
@@ -296,159 +303,186 @@ function FilteredFeed({
           applyPending();
         }}
       >
-        <div className="activity-list" aria-label="Trade activity">
-          {items.map((item) => (
-            <article className="activity-card" key={item.eventId}>
-              <div className="activity-wallet">
-                <span className="activity-avatar" aria-hidden="true">
-                  {safeUrl(item.walletAvatarUrl) ? (
-                    <img
-                      src={safeUrl(item.walletAvatarUrl)!}
-                      alt=""
-                      onError={(event) => {
-                        event.currentTarget.style.display = "none";
+        <table className="data-table activity-table" aria-label="Trade activity">
+          <thead>
+            <tr>
+              <th>Wallet</th>
+              <th>Side</th>
+              <th>Token</th>
+              <th>Trade Value</th>
+              <th>Price</th>
+              <th>Time</th>
+              <th>
+                <span className="visually-hidden">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => {
+              const followed = state.followed.has(item.address.toLowerCase());
+              const fillPrice = executionPrice(item);
+              return (
+                <tr className="activity-card" key={item.eventId} data-testid="activity-row">
+                  <td>
+                    <div className="activity-wallet">
+                      <button
+                        type="button"
+                        className="activity-follow-star watch-button"
+                        aria-label={`${followed ? "Unfollow" : "Follow"} ${item.walletName || shortAddress(item.address)}`}
+                        aria-pressed={followed}
+                        disabled={!state.authenticated}
+                        title={
+                          state.authenticated
+                            ? followed
+                              ? "Unfollow wallet"
+                              : "Follow wallet"
+                            : "Connect wallet to follow"
+                        }
+                        onClick={() =>
+                          void state
+                            .setFollow(item.address, !followed)
+                            .catch((cause) =>
+                              setError(cause instanceof Error ? cause.message : "Follow failed"),
+                            )
+                        }
+                      >
+                        <DesignIcon name="star" filled={followed} />
+                      </button>
+                      <span className="activity-avatar" aria-hidden="true">
+                        {(item.walletName || item.address.slice(2, 3)).slice(0, 1).toUpperCase()}
+                        {safeUrl(item.walletAvatarUrl) && (
+                          <img
+                            src={safeUrl(item.walletAvatarUrl)!}
+                            alt=""
+                            onError={(event) => {
+                              event.currentTarget.style.display = "none";
+                            }}
+                          />
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        className="text-button wallet-name"
+                        title={item.address}
+                        onClick={() => onWallet(item.address)}
+                      >
+                        {item.walletName || shortAddress(item.address)}
+                      </button>
+                      {item.labels?.map((label) => (
+                        <span className="badge" key={label}>
+                          {label === "SMART_MONEY" ? "Smart" : "KOL"}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                  <td className={item.kind === "BUY" ? "positive" : "negative"}>
+                    {item.kind === "BUY" ? "Buy" : "Sold"}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="activity-token"
+                      title={item.tokenName || item.token}
+                      onClick={() => onToken(item.token)}
+                    >
+                      <span className="activity-token-logo" aria-hidden="true">
+                        {(item.tokenSymbol || item.token.slice(2, 3)).slice(0, 1)}
+                        {safeUrl(item.tokenLogo) && (
+                          <img
+                            src={safeUrl(item.tokenLogo)!}
+                            alt=""
+                            onError={(event) => {
+                              event.currentTarget.style.display = "none";
+                            }}
+                          />
+                        )}
+                      </span>
+                      <span>{item.tokenSymbol || shortAddress(item.token)}</span>
+                    </button>
+                  </td>
+                  <td className="activity-value" title={item.amountUsd ?? undefined}>
+                    {compactMoney(item.amountUsd)}
+                  </td>
+                  <td
+                    className="activity-price"
+                    title={
+                      item.marketCapUsd == null
+                        ? undefined
+                        : `MC ${compactMoney(item.marketCapUsd)}`
+                    }
+                  >
+                    {money(fillPrice)}
+                  </td>
+                  <td>
+                    <time
+                      title={new Date(item.timestampMs).toLocaleString()}
+                      dateTime={new Date(item.timestampMs).toISOString()}
+                    >
+                      {relativeTime(item.timestampMs)}
+                    </time>
+                  </td>
+                  <td>
+                    <div
+                      className="activity-actions"
+                      onMouseEnter={() => {
+                        frozen.current.hovered = true;
                       }}
-                    />
-                  ) : (
-                    (item.walletName || item.address.slice(2, 3)).slice(0, 1).toUpperCase()
-                  )}
-                </span>
-                <button
-                  type="button"
-                  className="text-button"
-                  title={item.address}
-                  onClick={() => onWallet(item.address)}
-                >
-                  {item.walletName || shortAddress(item.address)}
-                </button>
-                {item.labels?.map((label) => (
-                  <span className="badge" key={label}>
-                    {label === "SMART_MONEY" ? "Smart" : "KOL"}
-                  </span>
-                ))}
-                <button
-                  type="button"
-                  className="activity-follow-star"
-                  aria-label={`${state.followed.has(item.address.toLowerCase()) ? "Unfollow" : "Follow"} ${item.walletName || shortAddress(item.address)}`}
-                  aria-pressed={state.followed.has(item.address.toLowerCase())}
-                  disabled={!state.authenticated}
-                  title={
-                    state.authenticated
-                      ? state.followed.has(item.address.toLowerCase())
-                        ? "Unfollow wallet"
-                        : "Follow wallet"
-                      : "Connect wallet to follow"
-                  }
-                  onClick={() =>
-                    void state
-                      .setFollow(item.address, !state.followed.has(item.address.toLowerCase()))
-                      .catch((cause) =>
-                        setError(cause instanceof Error ? cause.message : "Follow failed"),
-                      )
-                  }
-                >
-                  <DesignIcon name="star" filled={state.followed.has(item.address.toLowerCase())} />
-                </button>
-              </div>
-              <div className="activity-event">
-                <span className={item.kind === "BUY" ? "positive" : "negative"}>
-                  {item.kind === "BUY" ? "Bought" : "Sold"}
-                </span>
-                <button
-                  type="button"
-                  className="activity-token"
-                  title={item.tokenName || item.token}
-                  onClick={() => onToken(item.token)}
-                >
-                  <span className="activity-token-logo" aria-hidden="true">
-                    {safeUrl(item.tokenLogo) ? (
-                      <img
-                        src={safeUrl(item.tokenLogo)!}
-                        alt=""
-                        onError={(event) => {
-                          event.currentTarget.style.display = "none";
-                        }}
-                      />
-                    ) : (
-                      (item.tokenSymbol || item.token.slice(2, 3)).slice(0, 1)
-                    )}
-                  </span>
-                  <span>{item.tokenSymbol || shortAddress(item.token)}</span>
-                </button>
-                <span className="activity-value" title={item.amountUsd ?? undefined}>
-                  {compactMoney(item.amountUsd)}
-                </span>
-                <span className="muted">@</span>
-                <span className="activity-value" title={item.marketCapUsd ?? undefined}>
-                  {compactMoney(item.marketCapUsd)} <span className="muted">MC</span>
-                </span>
-              </div>
-              <time
-                title={new Date(item.timestampMs).toLocaleString()}
-                dateTime={new Date(item.timestampMs).toISOString()}
-              >
-                {relativeTime(item.timestampMs)}
-              </time>
-              <div
-                className="activity-actions"
-                onMouseEnter={() => {
-                  frozen.current.hovered = true;
-                }}
-                onMouseLeave={() => {
-                  frozen.current.hovered = false;
-                  applyPending();
-                }}
-                onFocus={() => {
-                  frozen.current.hovered = true;
-                }}
-                onBlur={() => {
-                  frozen.current.hovered = false;
-                  applyPending();
-                }}
-              >
-                {explorer && /^0x[0-9a-f]{64}$/i.test(item.txHash) ? (
-                  <a
-                    className="activity-view"
-                    href={`${explorer}/tx/${item.txHash}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    View
-                  </a>
-                ) : (
-                  <span title="Transaction link unavailable">—</span>
-                )}
-                {(item.kind === "BUY" || heldTokens.has(item.token.toLowerCase())) && (
-                  <button
-                    type="button"
-                    className={
-                      item.kind === "SELL" ? "activity-follow-sell" : "activity-follow-buy"
-                    }
-                    onClick={() =>
-                      item.kind === "SELL"
-                        ? onTrade(item.token, "SELL")
-                        : onTrade(item.token, "BUY", quickAmount)
-                    }
-                  >
-                    {item.kind === "SELL" ? (
-                      "Follow Sell"
-                    ) : (
-                      <>
-                        <DesignIcon name="bolt" /> {quickAmount} USDG
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
+                      onMouseLeave={() => {
+                        frozen.current.hovered = false;
+                        applyPending();
+                      }}
+                      onFocus={() => {
+                        frozen.current.hovered = true;
+                      }}
+                      onBlur={() => {
+                        frozen.current.hovered = false;
+                        applyPending();
+                      }}
+                    >
+                      {explorer && /^0x[0-9a-f]{64}$/i.test(item.txHash) ? (
+                        <a
+                          className="activity-view"
+                          href={`${explorer}/tx/${item.txHash}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          View
+                        </a>
+                      ) : (
+                        <span className="activity-view" title="Transaction link unavailable">
+                          —
+                        </span>
+                      )}
+                      {item.kind === "SELL" && heldTokens.has(item.token.toLowerCase()) ? (
+                        <button
+                          type="button"
+                          className="activity-follow-sell"
+                          onClick={() => onTrade(item.token, "SELL")}
+                        >
+                          Follow Sell
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="activity-follow-buy quick-chip"
+                          disabled={!quickAmount}
+                          onClick={() => onTrade(item.token, "BUY", quickAmount)}
+                        >
+                          <DesignIcon name="bolt" />{" "}
+                          {quickAmount ? `${quickAmount} USDG` : "Set amount"}
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-      {!loading && !error && !items.length && (
-        <p className="empty-state">No matching activity in the last 24 hours</p>
-      )}
+      {!loading && !error && !items.length && <EmptyState />}
       {cursor && (
-        <button type="button" disabled={paging} onClick={more}>
+        <button type="button" className="load-more" disabled={paging} onClick={more}>
           {paging ? "Loading…" : "Load more activity"}
         </button>
       )}
@@ -514,7 +548,10 @@ export function ActivityRibbon({
         }
       }}
     >
-      <strong className="live-label">● Live</strong>
+      <strong className="live-label">
+        <span className="live-dot" aria-hidden="true" />
+        Live
+      </strong>
       <div className="ticker-window">
         {loading && <span className="muted">Loading…</span>}
         {error && <span className="muted">{error}</span>}
@@ -530,6 +567,18 @@ export function ActivityRibbon({
               >
                 {items.map((item) => (
                   <span className="activity-ribbon-item" key={item.eventId}>
+                    <span className="activity-avatar ribbon-avatar" aria-hidden="true">
+                      {(item.walletName || item.address.slice(2, 3)).slice(0, 1).toUpperCase()}
+                      {safeUrl(item.walletAvatarUrl) && (
+                        <img
+                          src={safeUrl(item.walletAvatarUrl)!}
+                          alt=""
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                          }}
+                        />
+                      )}
+                    </span>
                     <button
                       type="button"
                       className="text-button"
@@ -539,17 +588,19 @@ export function ActivityRibbon({
                       {item.walletName || shortAddress(item.address)}
                     </button>
                     <span className={item.kind === "BUY" ? "positive" : "negative"}>
-                      {item.kind === "BUY" ? "bought" : "sold"}
+                      {item.kind === "BUY" ? "buy" : "sell"}
                     </span>
                     <button
                       type="button"
-                      className="text-button"
+                      className="text-button ribbon-token"
                       title={item.tokenName || item.token}
                       onClick={() => onToken(item.token)}
                     >
                       {item.tokenSymbol || shortAddress(item.token)}
                     </button>
-                    <span>{item.amountUsd == null ? "Amount unknown" : money(item.amountUsd)}</span>
+                    <span className="muted" title={item.amountUsd ?? undefined}>
+                      {compactMoney(item.amountUsd)}
+                    </span>
                   </span>
                 ))}
               </div>
@@ -558,7 +609,7 @@ export function ActivityRibbon({
         )}
       </div>
       <button type="button" className="text-button ticker-link" onClick={onSmartMoney}>
-        Smart money ›
+        Smart Money ›
       </button>
     </section>
   );

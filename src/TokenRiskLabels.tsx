@@ -85,27 +85,9 @@ export function TokenRiskGrid({ token }: { token: Token }) {
   const security = token.security;
   const metrics = riskMetrics(security);
   const byKey = new Map(metrics.map((metric) => [metric.key, metric]));
-  const tone = safetySeverity(security);
+  // Contract-check facts only; the product shows no overall rating here.
   return (
     <section className="token-risk-panel panel" aria-label="Safety information">
-      <div className="risk-grid-heading">
-        <span aria-hidden="true" className={`risk-status-icon security-${tone}`}>
-          {{ safe: "✓", warning: "!", danger: "×", neutral: "—" }[tone]}
-        </span>
-        <div className="risk-summary">
-          <TokenRiskLabels security={security} />
-          <p>
-            {
-              {
-                safe: "No obvious red flags found. For reference only, not investment advice — memes are very volatile.",
-                warning: "Notable risk factors identified. Trade with caution.",
-                danger: "High-risk signals detected. You could lose most of your investment.",
-                neutral: "Insufficient data to assess risk. Trade with caution.",
-              }[tone]
-            }
-          </p>
-        </div>
-      </div>
       {security.isHoneypot === true && (
         <p className="security-danger">Honeypot detected. Buying is disabled</p>
       )}

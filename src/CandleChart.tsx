@@ -103,7 +103,7 @@ export function buildChartData(candles: Candle[]): ChartData {
         data.volumes.push({
           time: bar.time,
           value: volume,
-          color: bar.close >= bar.open ? "#39d98a55" : "#ff4d7955",
+          color: bar.close >= bar.open ? "#1ecb9b55" : "#f0486655",
         });
       }
     }
@@ -196,25 +196,25 @@ export function CandleChart({
       width: container.clientWidth,
       height: container.clientHeight || 360,
       layout: {
-        background: { type: ColorType.Solid, color: "#08070c" },
+        background: { type: ColorType.Solid, color: "#0c0f14" },
         textColor: "#8a8f98",
-        fontFamily: "SFMono-Regular, Menlo, monospace",
+        fontFamily: "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
         fontSize: 11,
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: "#191a1b" },
-        horzLines: { color: "#191a1b" },
+        vertLines: { color: "#161a21" },
+        horzLines: { color: "#161a21" },
       },
       localization: { priceFormatter: price },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: {
         autoScale: true,
-        borderColor: "#24272b",
+        borderColor: "#1f2430",
         scaleMargins: { top: 0.1, bottom: 0.18 },
       },
       timeScale: {
-        borderColor: "#24272b",
+        borderColor: "#1f2430",
         timeVisible: true,
         secondsVisible: true,
         rightOffset: 5,
@@ -237,11 +237,11 @@ export function CandleChart({
     });
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
-      upColor: "#39d98a",
-      downColor: "#ff4d79",
+      upColor: "#1ecb9b",
+      downColor: "#f04866",
       borderVisible: false,
-      wickUpColor: "#39d98a",
-      wickDownColor: "#ff4d79",
+      wickUpColor: "#1ecb9b",
+      wickDownColor: "#f04866",
       priceFormat: { type: "price", ...initialPrecisionRef.current },
     });
     const volumeSeries = chart.addSeries(HistogramSeries, {
@@ -521,7 +521,7 @@ export function CandleChart({
         time: marker.time as UTCTimestamp,
         position: marker.side === "BUY" ? ("belowBar" as const) : ("aboveBar" as const),
         shape: marker.side === "BUY" ? ("arrowUp" as const) : ("arrowDown" as const),
-        color: marker.side === "BUY" ? "#39d98a" : "#ff4d79",
+        color: marker.side === "BUY" ? "#1ecb9b" : "#f04866",
         text: marker.label,
       }));
     if (!markerPluginRef.current) markerPluginRef.current = createSeriesMarkers(series, visible);

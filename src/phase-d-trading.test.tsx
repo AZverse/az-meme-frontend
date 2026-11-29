@@ -96,11 +96,15 @@ describe("phase D trading", () => {
         onAccountRefresh={vi.fn()}
       />,
     );
-    expect(await screen.findByText("6,727.54 MEME")).toHaveAttribute(
+    expect(await screen.findByText("6,054.2 MEME")).toHaveAttribute(
       "title",
-      `${exact.targetOut} MEME`,
+      `${exact.minOut} MEME`,
     );
-    expect(screen.getByText("6,054.2 MEME")).toHaveAttribute("title", `${exact.minOut} MEME`);
+    // The design keeps expected output and route behind the info mark of Minimum received.
+    expect(screen.getByText("Minimum received")).toHaveAttribute(
+      "title",
+      expect.stringContaining("Expected received 6,727.54 MEME"),
+    );
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ purpose: "ESTIMATE", amountIn: "10" }),
       expect.any(AbortSignal),
@@ -322,7 +326,7 @@ describe("phase D trading", () => {
       expect(createQuote.mock.calls.every(([input]) => input.purpose === "ESTIMATE")).toBe(true);
       expect(execute).not.toHaveBeenCalled();
       expect(screen.queryByRole("dialog")).toBeNull();
-      expect(screen.getByText("Available", { selector: ".trade-balance-label" })).toBeVisible();
+      expect(screen.getByText("Avbl:", { selector: ".trade-balance-label" })).toBeVisible();
     })();
     await cleanScenario2();
     await prepareScenario1();
@@ -365,7 +369,9 @@ describe("phase D trading", () => {
           quickRequest={{ id: "sell", side: "SELL" }}
         />,
       );
-      await waitFor(() => expect(screen.getByText(/Your balance: 1.23 MEME/)).toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.getByText("1.23 MEME", { selector: ".trade-balance-value" })).toBeVisible(),
+      );
       expect(createQuote).not.toHaveBeenCalled();
       cleanup();
       render(
@@ -398,8 +404,10 @@ describe("phase D trading", () => {
         ],
       });
       render(<Portfolio walletAddress={wallet} onSell={vi.fn()} />);
+      expect(screen.getByRole("tab", { name: "Assets" })).toHaveAttribute("aria-selected", "true");
+      fireEvent.click(screen.getByRole("tab", { name: "Positions" }));
       await waitFor(() => expect(screen.getByText("Selling 0.5")).toBeInTheDocument());
-      fireEvent.click(screen.getByRole("tab", { name: "Order history" }));
+      fireEvent.click(screen.getByRole("tab", { name: "Order History" }));
       expect(screen.getByText("Receipt rejected")).toBeInTheDocument();
       expect(screen.queryByText("999 MEME")).toBeNull();
       expect(screen.getAllByText("Failed").length).toBeGreaterThan(0);
@@ -414,7 +422,7 @@ describe("phase D trading", () => {
         <Portfolio walletAddress={wallet} tokenFilter={`0x${"3".repeat(40)}`} onSell={vi.fn()} />,
       );
       expect(await screen.findByText("No positions")).toBeVisible();
-      expect(screen.queryByRole("tab", { name: "Order history" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Order History" })).toBeNull();
       expect(memeApi.getAccountTransactions).not.toHaveBeenCalled();
     })();
   });
@@ -472,7 +480,11 @@ it("shows quotes but disables the trade button and sends no order while trading 
       tradingEnabled={false}
     />,
   );
-  expect(await screen.findByText("90 MEME")).toBeInTheDocument();
+  expect(await screen.findByText("80 MEME")).toBeInTheDocument();
+  expect(screen.getByText("Minimum received")).toHaveAttribute(
+    "title",
+    expect.stringContaining("Expected received 90 MEME"),
+  );
   const button = screen.getByRole("button", { name: "Trading not open yet" });
   expect(button).toBeDisabled();
   fireEvent.click(button);

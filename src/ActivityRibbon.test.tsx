@@ -9,8 +9,8 @@ afterEach(cleanup);
 it("renders the live strip with an honest empty feed and Smart money entry", async () => {
   render(<ActivityRibbon onWallet={() => {}} onToken={() => {}} onSmartMoney={() => {}} />);
   expect(await screen.findByText("No recent activity")).toBeInTheDocument();
-  expect(screen.getByText("● Live")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Smart money ›" })).toBeInTheDocument();
+  expect(screen.getByText("Live")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Smart Money ›" })).toBeInTheDocument();
 });
 
 it("uses stored wallet and token identity when the feed provides it", async () => {
