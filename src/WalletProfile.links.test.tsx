@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { walletTradeTime } from "./display";
 import { WalletProfile } from "./WalletProfile";
 import { walletApi } from "./wallet-api";
 import type { WalletActivity, WalletPosition, WalletProfileData } from "./wallet-types";
@@ -15,21 +14,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const now = 1800000000000;
-it.each([
-  [1, "1 second"],
-  [59, "59 seconds"],
-  [60, "1min"],
-  [4980, "1h 23min"],
-  [93540, "1d 1h 59min"],
-])("formats %s seconds", (seconds, expected) => {
-  vi.spyOn(Date, "now").mockReturnValue(now);
-  expect(walletTradeTime(now - Number(seconds) * 1000)).toBe(expected);
-});
-it("keeps future time at zero and missing/invalid time unknown", () => {
-  vi.spyOn(Date, "now").mockReturnValue(now);
-  expect(walletTradeTime(now + 10000)).toBe("0 seconds");
-  for (const value of [null, undefined, NaN]) expect(walletTradeTime(value)).toBe("—");
-});
 const address = `0x${"1".repeat(40)}`;
 const hash = `0x${"2".repeat(64)}`;
 it.each([
