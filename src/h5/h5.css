@@ -880,6 +880,12 @@ button.h5-card {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+.h5-callout p.clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
 .h5-callout footer {
   font-size: 12px;
 }

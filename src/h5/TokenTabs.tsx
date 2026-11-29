@@ -94,6 +94,7 @@ export function ViewsTab({ token }: { token: Token }) {
 function CalloutRow({ item }: { item: H5Callout }) {
   const holding = item.holding?.usdValue != null && Number(item.holding.usdValue) > 0;
   const label = walletLabel(item.authorLabels);
+  const [expanded, setExpanded] = useState(false);
   return (
     <article className="h5-callout" data-testid="h5-callout-row">
       <header>
@@ -103,7 +104,15 @@ function CalloutRow({ item }: { item: H5Callout }) {
         {item.author.handle && <span className="muted">@{item.author.handle}</span>}
         <span className="muted h5-push">{ago(item.createdAtMs)}</span>
       </header>
-      {item.content.text && <p>“{item.content.text}”</p>}
+      {item.content.text && (
+        <p
+          className={expanded ? undefined : "clamped"}
+          data-testid="h5-callout-text"
+          onClick={() => setExpanded((value) => !value)}
+        >
+          “{item.content.text}”
+        </p>
+      )}
       <footer className="muted">
         {holding
           ? `Hold ${compactUsd(item.holding.usdValue)} @ ${compactUsd(item.authorEntryMarketCapUsd)} MC`

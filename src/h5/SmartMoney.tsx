@@ -15,6 +15,8 @@ import { Avatar, Empty, ErrorLine, Loading, Sheet, Tabs } from "./ui";
 
 const sideText: Record<ActivitySide, string> = { ALL: "All", BUY: "Buys", SELL: "Sells" };
 const amountText: Record<ActivityMinUsd, string> = { ALL: "All", "500": "≥ $500", "2000": "≥ $2K" };
+// Numeric-like object keys always iterate first, so the design order is spelled out.
+const amountOrder: readonly ActivityMinUsd[] = ["ALL", "500", "2000"];
 
 export function activityVerb(kind: WalletActivity["kind"]): { text: string; up: boolean } {
   switch (kind) {
@@ -64,7 +66,7 @@ function FilterSheet({
       </div>
       <p className="h5-sheet-label muted">Trade amount</p>
       <div className="h5-presets three">
-        {(Object.keys(amountText) as ActivityMinUsd[]).map((value) => (
+        {amountOrder.map((value) => (
           <button
             key={value}
             type="button"
