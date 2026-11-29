@@ -148,7 +148,7 @@ export interface HolderPage {
   nextCursor: string | null;
 }
 export type LocalHolderScope = "FOLLOWING" | "SMART_MONEY" | "KOL";
-export interface LocalHolderPage {
+interface LocalHolderPage {
   chainId: number;
   tokenAddress: string;
   source: "LOCAL";
@@ -169,7 +169,7 @@ export interface LocalHolderPage {
     }
   >;
 }
-export interface MarkerPage {
+interface MarkerPage {
   chainId: number;
   tokenAddress: string;
   source: "LOCAL";

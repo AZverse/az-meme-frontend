@@ -470,7 +470,6 @@ function Workspace({
                 onTransfer={openTransfer}
                 refreshKey={revision}
                 onConnect={connect}
-                onFundsChange={refreshAccount}
               />
             ) : (
               <EmptyState>

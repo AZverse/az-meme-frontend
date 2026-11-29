@@ -49,7 +49,7 @@ const MINIMUM_VIEW_BARS = 30;
 const HISTORY_PAGES_PER_BURST = 4;
 const NO_GAPS: CandleSnapshot["gaps"] = [];
 
-export interface ChartData {
+interface ChartData {
   candles: CandlestickData<UTCTimestamp>[];
   volumes: HistogramData<UTCTimestamp>[];
   excludedCount: number;

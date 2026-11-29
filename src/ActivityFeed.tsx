@@ -11,7 +11,7 @@ interface ActivityLinks {
   onWallet: (address: string) => void;
   onToken: (address: string) => void;
 }
-export interface ActivityFeedProps extends ActivityLinks {
+interface ActivityFeedProps extends ActivityLinks {
   onTrade: (token: string, side: "BUY" | "SELL", amountIn?: string) => void;
   onQuickAmountChange?: (amount: string) => void;
   heldTokens: ReadonlySet<string>;

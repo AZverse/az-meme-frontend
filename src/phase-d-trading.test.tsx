@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import TradingPanel from "./TradingPanel";
-import Portfolio from "./Portfolio";
+import { TradingPanel } from "./TradingPanel";
+import { Portfolio } from "./Portfolio";
 import { ApiError, memeApi, setSessionToken } from "./api";
 import { preparationInput, requirePreparedQuote, requireQuoteTerms } from "./quote-flow";
 import { forgetExecution, pendingExecutionId } from "./transaction-tracker";

@@ -6,7 +6,7 @@ import { MemeAssets } from "./MemeFunds";
 import { forgetExecution, pendingExecutionId } from "./transaction-tracker";
 import type { AccountSummary, AccountTransaction } from "./types";
 
-export interface PortfolioProps {
+interface PortfolioProps {
   walletAddress?: string;
   explorerBaseUrl?: string;
   onSell: (tokenAddress: string) => void;
@@ -14,7 +14,6 @@ export interface PortfolioProps {
   refreshKey?: number;
   tokenFilter?: string;
   onConnect?: () => Promise<boolean>;
-  onFundsChange?: () => void;
   /** Assets row "Trade" goes back to the token list. */
   onDiscover?: () => void;
   onTransfer?: () => void;
@@ -330,4 +329,3 @@ function PortfolioAccount({
     </section>
   );
 }
-export default Portfolio;

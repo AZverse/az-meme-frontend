@@ -18,12 +18,12 @@ import {
 } from "./transaction-tracker";
 import type { AccountSummary, AccountTransaction, Token } from "./types";
 
-export interface QuickTradeRequest {
+interface QuickTradeRequest {
   id: string;
   side: "BUY" | "SELL";
   amountIn?: string;
 }
-export interface TradingPanelProps {
+interface TradingPanelProps {
   token: Token;
   account: AccountSummary | null;
   walletAddress?: string;
@@ -48,8 +48,6 @@ export function TradingPanel(props: TradingPanelProps) {
     <TradingForm key={`${props.walletAddress ?? "guest"}:${props.token.tokenAddress}`} {...props} />
   );
 }
-
-export default TradingPanel;
 
 function TradingForm({
   token,
@@ -604,7 +602,7 @@ function TradingForm({
 
 const SLIPPAGE_PRESETS = [500, 1000, 3000];
 /** Auto lets the server size the tolerance; a fixed value is sent as MANUAL bps. */
-export function SlippageDialog({
+function SlippageDialog({
   value,
   onClose,
   onConfirm,

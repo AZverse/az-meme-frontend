@@ -22,7 +22,7 @@ import type {
   WalletProfileData,
 } from "./wallet-types";
 
-export interface WalletProfileProps {
+interface WalletProfileProps {
   address: string;
   onClose: () => void;
   onToken: (address: string) => void;

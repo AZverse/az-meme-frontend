@@ -43,12 +43,6 @@ const stored = (key: string) =>
 let sessionToken: string | null = stored(sessionStorageKey);
 /** Treasury mode: quotes, trades, account and meme-account funds belong to the AZ login. */
 let azToken: string | null = stored(azTokenStorageKey);
-export interface SponsoredTransaction {
-  from: string;
-  to: string;
-  data: `0x${string}`;
-  value: string;
-}
 export interface WalletProvider {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>;
   on?: (event: string, listener: (...args: unknown[]) => void) => void;
@@ -456,7 +450,7 @@ export const memeAccountApi = {
 };
 
 /** Optional server-side window and ordering for the market list. */
-export interface MarketListOptions {
+interface MarketListOptions {
   interval?: "1h" | "24h";
   sort?: "volume1hUsd" | "volume24hUsd";
   direction?: "asc" | "desc";
@@ -492,8 +486,8 @@ export const memeApi = {
     requestPublicMarket<{ items: Token[]; stale: boolean }>(
       `/sapi/v1/meme/markets?query=${encodeURIComponent(query)}&limit=50`,
     ),
-  getToken: (tokenAddress: string, retry = false) =>
-    requestPublicMarket<Token>(`/sapi/v1/meme/tokens/${tokenAddress}${retry ? "?retry=1" : ""}`),
+  getToken: (tokenAddress: string) =>
+    requestPublicMarket<Token>(`/sapi/v1/meme/tokens/${tokenAddress}`),
   getCandles: (
     tokenAddress: string,
     interval: Interval,
@@ -555,7 +549,7 @@ export const wsBaseUrl = resolveWsBaseUrl(
   window.location,
 );
 
-export interface AccountTradeInput {
+interface AccountTradeInput {
   walletAddress: string;
   clientExecutionId: string;
   side: "BUY" | "SELL";

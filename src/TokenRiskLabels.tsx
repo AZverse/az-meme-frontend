@@ -14,11 +14,9 @@ function riskMetrics(security: Token["security"]): RiskMetric[] {
       ["Top 10", security.top10HolderPct, 30, 45],
       ["Dev", security.devHoldingPct, 5, 10],
       ["Insiders", null, 0, null],
-      ["Rat", security.ratHoldingPct, 8, null],
       ["Snipers", security.sniperHoldingPct, 15, null],
       ["Bundlers", security.bundlerHoldingPct, 10, 20],
       ["Phishing", security.phishingHoldingPct, 10, 25],
-      ["Buy tax", security.buyTaxPct, 0, null],
       ["Sell tax", security.sellTaxPct, 0, 5],
     ] as const
   ).map(([label, raw, warn, red]) => {
@@ -62,24 +60,6 @@ function riskMetrics(security: Token["security"]): RiskMetric[] {
     });
   }
   return values;
-}
-export function safetySeverity(security: Token["security"]): Tone {
-  const tones = riskMetrics(security).map((metric) => metric.tone);
-  return tones.includes("danger")
-    ? "danger"
-    : tones.includes("warning")
-      ? "warning"
-      : tones.includes("neutral")
-        ? "neutral"
-        : "safe";
-}
-export function TokenRiskLabels({ security }: { security: Token["security"] }) {
-  const tone = safetySeverity(security);
-  return (
-    <span className={`security-${tone}`}>
-      {{ danger: "High risk", warning: "Caution", neutral: "Risk unknown", safe: "Low risk" }[tone]}
-    </span>
-  );
 }
 export function TokenRiskGrid({ token }: { token: Token }) {
   const security = token.security;

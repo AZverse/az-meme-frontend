@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import MemeFunds from "./MemeFunds";
-import TradingPanel from "./TradingPanel";
+import { MemeFunds } from "./MemeFunds";
+import { TradingPanel } from "./TradingPanel";
 import { memeAccountApi, memeApi, setAzToken, type MemeBalance } from "./api";
 import type { AccountSummary, Quote, Token } from "./types";
 

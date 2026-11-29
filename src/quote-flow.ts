@@ -26,7 +26,7 @@ export function compareAmounts(a: string, b: string): number {
     right = bv * 10n ** BigInt(d - bd);
   return left < right ? -1 : left > right ? 1 : 0;
 }
-export function matchesDraft(q: QuoteDisplay, r: QuoteRequest): boolean {
+function matchesDraft(q: QuoteDisplay, r: QuoteRequest): boolean {
   return (
     q.tokenAddress.toLowerCase() === r.tokenAddress.toLowerCase() &&
     q.side === r.side &&
@@ -46,7 +46,6 @@ export type QuoteTerms = {
   feeConfigVersion: string;
 };
 export type ValidQuote = QuoteDisplay & QuoteTerms;
-export class QuoteExpiredError extends Error {}
 
 // 报价参考价有两种合法来源：最近一根已收盘 1 秒 K 线，或按本次金额算出的当前池状态。
 // 池状态必须带明确来源和所在区块，避免把无来源的数字当成可成交价格。
@@ -100,7 +99,7 @@ export function requireQuoteTerms(
   if (!Number.isInteger(value.slippageBps) || value.slippageBps! < 0 || value.slippageBps! >= 10000)
     throw Error("Quote is missing valid slippage; trading is unavailable");
   if (!Number.isFinite(value.expiresAt)) throw Error("Quote expiry is missing");
-  if (value.expiresAt <= now) throw new QuoteExpiredError("Quote expired; refresh the quote");
+  if (value.expiresAt <= now) throw Error("Quote expired; refresh the quote");
   if (!matchesDraft(value, request)) throw Error("Quote does not match the current input");
   if (compareAmounts(value.minAmountOut, value.minOut!) !== 0)
     throw Error("Quote minimum received changed; refresh the quote");
@@ -108,8 +107,7 @@ export function requireQuoteTerms(
 }
 export function preparationInput(request: QuoteRequest, estimate: ValidQuote): QuoteRequest {
   if (!matchesDraft(estimate, request)) throw Error("Quote does not match the current input");
-  if (estimate.expiresAt <= Date.now())
-    throw new QuoteExpiredError("Quote expired; refresh the quote");
+  if (estimate.expiresAt <= Date.now()) throw Error("Quote expired; refresh the quote");
   return {
     ...request,
     purpose: "PREPARE_EXECUTION",
@@ -129,7 +127,7 @@ export function requirePreparedQuote(
   if (value.status === "LOCAL_ESTIMATE" || !value.quoteId)
     throw Error("Preparation is incomplete; the quote cannot be submitted");
   if (!matchesDraft(value, request)) throw Error("Preparation does not match the current input");
-  if (value.expiresAt <= now) throw new QuoteExpiredError("Quote expired; refresh the quote");
+  if (value.expiresAt <= now) throw Error("Quote expired; refresh the quote");
   if (value.feeConfigVersion !== request.feeConfigVersion)
     throw Error("Fee configuration changed; refresh the quote");
   if (

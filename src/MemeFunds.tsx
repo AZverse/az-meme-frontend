@@ -15,7 +15,7 @@ import { compareAmounts } from "./quote-flow";
 import { EmptyState, Icon } from "./DesignIcon";
 import { amount as displayAmount, money } from "./display";
 
-export interface MemeFundsProps {
+interface MemeFundsProps {
   refreshKey?: number;
   onConnect?: () => Promise<boolean>;
   /** Called after a transfer settles so balances elsewhere on the page reload. */
@@ -428,5 +428,3 @@ export function TransferDialog({ onClose, ...props }: MemeFundsProps & { onClose
     document.body,
   );
 }
-
-export default MemeFunds;

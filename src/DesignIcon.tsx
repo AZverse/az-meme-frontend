@@ -5,7 +5,7 @@ export function DesignIcon({
   name,
   filled = false,
 }: {
-  name: "flame" | "smart-money" | "kol" | "star" | "bolt";
+  name: "flame" | "star" | "bolt";
   filled?: boolean;
 }) {
   if (name === "star" || name === "bolt")
@@ -110,7 +110,7 @@ const paths = {
     </>
   ),
 } as const;
-export type IconName = keyof typeof paths;
+type IconName = keyof typeof paths;
 /** Line icons drawn on a 16px grid; colour follows the surrounding text. */
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   return (

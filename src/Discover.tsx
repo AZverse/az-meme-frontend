@@ -12,7 +12,6 @@ export default function Discover({
   onQuickBuy,
   onQuickAmountChange,
   onConnect,
-  pendingToken,
   compact = false,
   query: sharedQuery,
   activeToken,
@@ -21,7 +20,6 @@ export default function Discover({
   onQuickBuy: (token: Token, amount: string) => void;
   onQuickAmountChange?: (amount: string) => void;
   onConnect: () => void;
-  pendingToken?: string;
   compact?: boolean;
   /** Search text owned by the page header; without it the list shows its own search box. */
   query?: string;
@@ -597,11 +595,7 @@ export default function Discover({
                           ? `Quick buy ${token.symbol || token.tokenAddress} with ${quickAmount} USDG`
                           : "Set a quick-buy amount"
                       }
-                      disabled={
-                        !quickAmount ||
-                        token.security?.isHoneypot === true ||
-                        pendingToken === token.tokenAddress
-                      }
+                      disabled={!quickAmount || token.security?.isHoneypot === true}
                       title={
                         token.security?.isHoneypot === true
                           ? "Honeypot: buying disabled"
@@ -614,11 +608,7 @@ export default function Discover({
                       onClick={() => onQuickBuy(token, quickAmount)}
                     >
                       <DesignIcon name="bolt" />
-                      {pendingToken === token.tokenAddress
-                        ? "Processing…"
-                        : quickAmount
-                          ? `${quickAmount} USDG`
-                          : "Set amount"}
+                      {quickAmount ? `${quickAmount} USDG` : "Set amount"}
                     </button>
                     <button className="quick-buy-button" onClick={() => onToken(token)}>
                       Buy
