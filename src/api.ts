@@ -95,6 +95,11 @@ export function hasAzToken(): boolean {
   return azToken !== null;
 }
 
+/** Wallet sign-in session; private user-state (watchlist, follows, settings) requires it. */
+export function hasSessionToken(): boolean {
+  return sessionToken !== null;
+}
+
 /** The AZ login when present; other modes keep using the wallet session. */
 function azAuthorization(): HeadersInit | undefined {
   return azToken ? { authorization: `Bearer ${azToken}` } : undefined;
@@ -340,7 +345,11 @@ async function withAz<T>(call: Promise<T>): Promise<T> {
   }
 }
 
-function requestAz<T>(path: string, init?: RequestInit, readOnlyRequest = false): Promise<T> {
+export function requestAz<T>(
+  path: string,
+  init?: RequestInit,
+  readOnlyRequest = false,
+): Promise<T> {
   return withAz(
     send<T>(
       apiBaseUrl,
@@ -440,6 +449,15 @@ export const memeAccountApi = {
     accountPost<{ items: MemeBill[]; nextCursor: string | null }>("/bills/list", { limit }, true),
 };
 
+/** Optional server-side window and ordering for the market list. */
+export interface MarketListOptions {
+  interval?: "1h" | "24h";
+  sort?: "volume1hUsd" | "volume24hUsd";
+  direction?: "asc" | "desc";
+  limit?: number;
+  signal?: AbortSignal;
+}
+
 export const memeApi = {
   getConfig: () =>
     requestPublicMarket<{
@@ -454,10 +472,16 @@ export const memeApi = {
       mainAccountAddress: string | null;
       settlementAssets: Asset[];
     }>("/sapi/v1/meme/config"),
-  getMarkets: (tab: "hot" | "new" = "hot") =>
-    requestPublicMarket<{ items: Token[]; stale: boolean }>(
-      `/sapi/v1/meme/markets?tab=${tab}&limit=50`,
-    ),
+  getMarkets: (tab: "hot" | "new" = "hot", options?: MarketListOptions) => {
+    const query = new URLSearchParams({ tab, limit: String(options?.limit ?? 50) });
+    if (options?.interval) query.set("interval", options.interval);
+    if (options?.sort) query.set("sort", options.sort);
+    if (options?.direction) query.set("direction", options.direction);
+    return requestPublicMarket<{ items: Token[]; stale: boolean }>(
+      `/sapi/v1/meme/markets?${query.toString()}`,
+      { signal: options?.signal },
+    );
+  },
   searchMarkets: (query: string) =>
     requestPublicMarket<{ items: Token[]; stale: boolean }>(
       `/sapi/v1/meme/markets?query=${encodeURIComponent(query)}&limit=50`,

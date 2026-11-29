@@ -13,6 +13,12 @@ export default defineConfig(({ mode }) => {
   };
   return {
     plugins: [react()],
+    // Two pages: the desktop app and the MemeBot H5 entry.
+    build: {
+      rollupOptions: {
+        input: { main: "index.html", memebot: "memebot.html" },
+      },
+    },
     server: { port: 5173, strictPort: true, proxy },
     preview: {
       port: 4173,
