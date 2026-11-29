@@ -7,6 +7,9 @@ export function notifyAuthChanged(): void {
   window.dispatchEvent(new Event(AUTH_EVENT));
 }
 
+/** Polling period for market lists, token detail and account data. */
+export const REFRESH_MS = 15_000;
+
 export interface Remote<T> {
   data: T | undefined;
   error: unknown;

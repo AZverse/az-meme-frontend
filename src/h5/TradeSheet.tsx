@@ -10,10 +10,11 @@ import {
 } from "../quote-flow";
 import { forgetExecution, pollTransactionUntilTerminal } from "../transaction-tracker";
 import type { AccountTransaction } from "../types";
+import { positionOf } from "./api";
 import { errorView, type ErrorView } from "./errors";
-import { balance, tokenAmount } from "./format";
-import { usdgAvailable, useSession } from "./session";
-import { KV, Sheet } from "./ui";
+import { balance, decimalPattern, tokenAmount } from "./format";
+import { availableBalance, useSession } from "./session";
+import { KV, LoginButton, Sheet } from "./ui";
 
 export interface TradeTarget {
   tokenAddress: string;
@@ -21,7 +22,6 @@ export interface TradeTarget {
   decimals?: number | null;
 }
 
-const decimalPattern = /^\d+(?:\.\d+)?$/;
 const buyPresets = ["25", "50", "100", "250"];
 const sellPresets = [25, 50, 75, 100];
 
@@ -73,8 +73,7 @@ export default function TradeSheet({
   quickAmount?: string;
   onClose(): void;
 }) {
-  const { loggedIn, login, loginPending, balances, quota, summary, userId, config, reloadAccount } =
-    useSession();
+  const { loggedIn, balances, quota, summary, userId, config, reloadAccount } = useSession();
   const [amount, setAmount] = useState(quickAmount ?? "");
   const [quote, setQuote] = useState<ValidQuote | null>(null);
   const [quoteError, setQuoteError] = useState<ErrorView | null>(null);
@@ -89,11 +88,9 @@ export default function TradeSheet({
     return () => controller.abort();
   }, []);
 
-  const position = summary?.positions.find(
-    (row) => row.tokenAddress.toLowerCase() === target.tokenAddress.toLowerCase(),
-  );
+  const position = positionOf(summary?.positions, target.tokenAddress);
   const available =
-    side === "BUY" ? usdgAvailable(balances) : summary ? (position?.available ?? "0") : null;
+    side === "BUY" ? availableBalance(balances) : summary ? (position?.available ?? "0") : null;
   const problem = tradeProblem({
     side,
     amount: amount.trim(),
@@ -212,13 +209,10 @@ export default function TradeSheet({
   const unit = side === "BUY" ? "USDG" : symbol;
   const fee = quote?.fees.find((row) => row.type === "SERVICE")?.amount;
   const slippage = quote ? `Auto ${quote.slippageBps / 100}%` : "Auto";
-  const title = quickAmount
-    ? `Quick buy ${symbol}`
-    : `${side === "BUY" ? "Buy" : "Sell"} ${symbol}`;
+  const sideLabel = `${side === "BUY" ? "Buy" : "Sell"} ${symbol}`;
+  const title = quickAmount ? `Quick buy ${symbol}` : sideLabel;
+  const actionLabel = quickAmount ? `Buy ${quickAmount} USDG` : sideLabel;
   const message = submitError ?? quoteError;
-  const actionLabel = quickAmount
-    ? `Buy ${quickAmount} USDG`
-    : `${side === "BUY" ? "Buy" : "Sell"} ${symbol}`;
   return (
     <Sheet
       title={title}
@@ -322,15 +316,7 @@ export default function TradeSheet({
         </p>
       )}
       {!loggedIn ? (
-        <button
-          type="button"
-          className="h5-btn primary"
-          data-testid="h5-login"
-          disabled={loginPending}
-          onClick={() => void login()}
-        >
-          Log in
-        </button>
+        <LoginButton className="h5-btn primary" testId="h5-login" />
       ) : (
         <button
           type="button"

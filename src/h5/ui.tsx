@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { safeUrl } from "../display";
 import { errorView } from "./errors";
-import { CloseIcon } from "./icons";
+import type { Remote } from "./hooks";
+import { BackIcon, CloseIcon } from "./icons";
+import { useSession } from "./session";
 
 const gradients = [
   ["#FFB547", "#F7931A"],
@@ -137,6 +139,53 @@ export function ErrorLine({ error, onRetry }: { error: unknown; onRetry?: () => 
         </button>
       )}
     </p>
+  );
+}
+
+/** One remote list: an error only when nothing is shown, the first load, the empty state, or the rows. */
+export function RemoteList({
+  remote,
+  count,
+  empty,
+  children,
+}: {
+  remote: Remote<unknown>;
+  count: number;
+  empty: ReactNode;
+  children: ReactNode;
+}) {
+  if (remote.error !== undefined && count === 0)
+    return <ErrorLine error={remote.error} onRetry={remote.reload} />;
+  if (remote.loading && !remote.data) return <Loading />;
+  return count === 0 ? empty : children;
+}
+
+export function BackButton({ onClick }: { onClick(): void }) {
+  return (
+    <button type="button" className="h5-icon-button" aria-label="Back" onClick={onClick}>
+      <BackIcon size={22} />
+    </button>
+  );
+}
+
+export function LoginButton({
+  className = "h5-btn primary small",
+  testId,
+}: {
+  className?: string;
+  testId?: string;
+}) {
+  const { login, loginPending } = useSession();
+  return (
+    <button
+      type="button"
+      className={className}
+      data-testid={testId}
+      disabled={loginPending}
+      onClick={() => void login()}
+    >
+      Log in
+    </button>
   );
 }
 

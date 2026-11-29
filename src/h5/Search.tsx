@@ -3,7 +3,7 @@ import { searchMarkets } from "./api";
 import { MarketRow, type TokenActions } from "./Discover";
 import { useDebounced, useRemote } from "./hooks";
 import { CloseIcon, SearchIcon } from "./icons";
-import { Empty, ErrorLine, Loading } from "./ui";
+import { Empty, RemoteList } from "./ui";
 
 export default function Search({ actions, onCancel }: { actions: TokenActions; onCancel(): void }) {
   const [text, setText] = useState("");
@@ -38,19 +38,17 @@ export default function Search({ actions, onCancel }: { actions: TokenActions; o
       {query && (
         <>
           <h3 className="h5-section-label">Tokens</h3>
-          {results.error !== undefined && items.length === 0 ? (
-            <ErrorLine error={results.error} onRetry={results.reload} />
-          ) : results.loading && !results.data ? (
-            <Loading />
-          ) : items.length === 0 ? (
-            <Empty title="No matching tokens" />
-          ) : (
+          <RemoteList
+            remote={results}
+            count={items.length}
+            empty={<Empty title="No matching tokens" />}
+          >
             <div className="h5-mlist">
               {items.map((token) => (
                 <MarketRow key={token.tokenAddress} token={token} window="1h" actions={actions} />
               ))}
             </div>
-          )}
+          </RemoteList>
         </>
       )}
     </section>

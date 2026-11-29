@@ -12,10 +12,10 @@ import {
   tone,
   usdPrice,
 } from "./format";
-import { useRemote } from "./hooks";
+import { REFRESH_MS, useRemote } from "./hooks";
 import { ChevronRight } from "./icons";
-import { usdgAvailable, useSession } from "./session";
-import { Avatar, Empty, ErrorLine, KV, Loading, Tabs } from "./ui";
+import { availableBalance, useSession } from "./session";
+import { Avatar, Empty, ErrorLine, KV, Loading, LoginButton, Tabs } from "./ui";
 
 export type PortfolioTab = "assets" | "positions" | "orders";
 
@@ -110,28 +110,19 @@ export default function Portfolio({
   openToken(address: string): void;
   initialTab?: PortfolioTab;
 }) {
-  const { loggedIn, login, loginPending, loginError, balances, summary, accountError } =
-    useSession();
+  const { loggedIn, loginError, balances, summary, accountError } = useSession();
   const [tab, setTab] = useState<PortfolioTab>(initialTab);
   const orders = useRemote(
     loggedIn && tab === "orders" ? "orders" : null,
     (signal) => memeApi.getAccountTransactions(signal),
-    15_000,
+    REFRESH_MS,
   );
   if (!loggedIn)
     return (
       <section className="h5-portfolio" data-testid="h5-portfolio">
         <Empty title="Log in to view positions and orders" testId="h5-portfolio-logged-out" />
         <div className="h5-center">
-          <button
-            type="button"
-            className="h5-btn primary small"
-            data-testid="h5-login"
-            disabled={loginPending}
-            onClick={() => void login()}
-          >
-            Log in
-          </button>
+          <LoginButton testId="h5-login" />
         </div>
         {loginError && (
           <p className="h5-error" title={loginError.code}>
@@ -142,7 +133,7 @@ export default function Portfolio({
     );
   const positions = summary?.positions ?? [];
   const totals = summary ? positionTotals(positions) : null;
-  const usdg = usdgAvailable(balances);
+  const usdg = availableBalance(balances);
   const assets = (balances ?? []).filter((row) => Number(row.total) > 0);
   return (
     <section className="h5-portfolio" data-testid="h5-portfolio">

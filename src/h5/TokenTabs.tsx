@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { tokenApi, type Holder, type HolderPage } from "../token-api";
 import type { Token } from "../types";
-import { listCallouts, listTrades, type H5Callout, type H5Trade } from "./api";
+import { listCallouts, listTrades, positionOf, type H5Callout, type H5Trade } from "./api";
 import {
   ago,
   compactUsd,
@@ -16,7 +16,7 @@ import {
 import { useRemote } from "./hooks";
 import { PositionCard } from "./Portfolio";
 import { useSession } from "./session";
-import { Avatar, Empty, ErrorLine, KV, Loading } from "./ui";
+import { Avatar, Empty, KV, Loading, LoginButton, RemoteList } from "./ui";
 
 export type TokenTab = "views" | "trades" | "holders" | "safety" | "positions";
 export const tokenTabs: ReadonlyArray<{ value: TokenTab; label: string }> = [
@@ -71,15 +71,11 @@ export function ViewsTab({ token }: { token: Token }) {
         value={holdersOnly}
         onChange={setHoldersOnly}
       />
-      {callouts.error !== undefined && !items.length ? (
-        <ErrorLine error={callouts.error} onRetry={callouts.reload} />
-      ) : callouts.loading && !callouts.data ? (
-        <Loading />
-      ) : !items.length ? (
-        <Empty title="No posts yet" />
-      ) : (
-        items.map((item) => <CalloutRow key={item.uid} item={item} />)
-      )}
+      <RemoteList remote={callouts} count={items.length} empty={<Empty title="No posts yet" />}>
+        {items.map((item) => (
+          <CalloutRow key={item.uid} item={item} />
+        ))}
+      </RemoteList>
     </div>
   );
 }
@@ -155,59 +151,51 @@ export function TradesTab({
   return (
     <div data-testid="h5-token-trades">
       <h3 className="h5-block-title">Live trades</h3>
-      {first.error !== undefined && !items.length ? (
-        <ErrorLine error={first.error} onRetry={first.reload} />
-      ) : first.loading && !first.data ? (
-        <Loading />
-      ) : !items.length ? (
-        <Empty title="No trades yet" />
-      ) : (
-        <>
-          {items.map((trade) => {
-            const trades = (trade.traderBuyCount ?? 0) + (trade.traderSellCount ?? 0);
-            const label = walletLabel(trade.labels ?? trade.wallets?.[0]?.labels);
-            return (
-              <button
-                key={trade.tradeId}
-                type="button"
-                className="h5-card h5-trade"
-                data-testid="h5-trade-row"
-                disabled={!trade.trader}
-                onClick={() => trade.trader && openWallet(trade.trader)}
-              >
-                <span className="h5-trade-line">
-                  <strong>{shortAddr(trade.trader)}</strong>
-                  {label && <span className="h5-label">{label}</span>}
-                  <span className={trade.side === "BUY" ? "up" : "down"}>
-                    {trade.side === "BUY" ? "Buy" : "Sell"}
-                  </span>
-                  <strong className="h5-push">
-                    {compactUsd(trade.notionalUsd ?? trade.quoteAmount)}
-                  </strong>
-                </span>
-                <span className="h5-trade-line muted">
-                  <span>
-                    {usdPrice(trade.priceUsd)}
-                    {trades > 0 ? ` · ${count(trades)} ${trades === 1 ? "trade" : "trades"}` : ""}
-                    {` · ${ago(trade.t * 1000)}`}
-                  </span>
-                  <span className="h5-push">MC {compactUsd(trade.marketCapUsd)}</span>
-                </span>
-              </button>
-            );
-          })}
-          {cursor && (
+      <RemoteList remote={first} count={items.length} empty={<Empty title="No trades yet" />}>
+        {items.map((trade) => {
+          const trades = (trade.traderBuyCount ?? 0) + (trade.traderSellCount ?? 0);
+          const label = walletLabel(trade.labels ?? trade.wallets?.[0]?.labels);
+          return (
             <button
+              key={trade.tradeId}
               type="button"
-              className="h5-btn ghost"
-              disabled={loadingMore}
-              onClick={() => void loadMore()}
+              className="h5-card h5-trade"
+              data-testid="h5-trade-row"
+              disabled={!trade.trader}
+              onClick={() => trade.trader && openWallet(trade.trader)}
             >
-              {loadingMore ? "Loading…" : "Load more"}
+              <span className="h5-trade-line">
+                <strong>{shortAddr(trade.trader)}</strong>
+                {label && <span className="h5-label">{label}</span>}
+                <span className={trade.side === "BUY" ? "up" : "down"}>
+                  {trade.side === "BUY" ? "Buy" : "Sell"}
+                </span>
+                <strong className="h5-push">
+                  {compactUsd(trade.notionalUsd ?? trade.quoteAmount)}
+                </strong>
+              </span>
+              <span className="h5-trade-line muted">
+                <span>
+                  {usdPrice(trade.priceUsd)}
+                  {trades > 0 ? ` · ${count(trades)} ${trades === 1 ? "trade" : "trades"}` : ""}
+                  {` · ${ago(trade.t * 1000)}`}
+                </span>
+                <span className="h5-push">MC {compactUsd(trade.marketCapUsd)}</span>
+              </span>
             </button>
-          )}
-        </>
-      )}
+          );
+        })}
+        {cursor && (
+          <button
+            type="button"
+            className="h5-btn ghost"
+            disabled={loadingMore}
+            onClick={() => void loadMore()}
+          >
+            {loadingMore ? "Loading…" : "Load more"}
+          </button>
+        )}
+      </RemoteList>
     </div>
   );
 }
@@ -269,14 +257,12 @@ export function HoldersTab({
       />
       {blocked ? (
         <Empty title="Log in to see wallets you follow" />
-      ) : holders.error !== undefined && !items.length ? (
-        <ErrorLine error={holders.error} onRetry={holders.reload} />
-      ) : holders.loading && !holders.data ? (
-        <Loading />
-      ) : !items.length ? (
-        <Empty title="No holders found" />
       ) : (
-        <>
+        <RemoteList
+          remote={holders}
+          count={items.length}
+          empty={<Empty title="No holders found" />}
+        >
           {items.map((holder) => (
             <HolderCard key={holder.address} holder={holder} openWallet={openWallet} />
           ))}
@@ -285,7 +271,7 @@ export function HoldersTab({
               Load more
             </button>
           )}
-        </>
+        </RemoteList>
       )}
     </div>
   );
@@ -378,23 +364,14 @@ export function PositionsTab({
   withdraw(): void;
   openOrders(): void;
 }) {
-  const { loggedIn, login, loginPending, summary } = useSession();
+  const { loggedIn, summary } = useSession();
   if (!loggedIn)
     return (
       <div className="h5-center" data-testid="h5-token-positions">
-        <button
-          type="button"
-          className="h5-btn primary small"
-          disabled={loginPending}
-          onClick={() => void login()}
-        >
-          Log in
-        </button>
+        <LoginButton />
       </div>
     );
-  const position = summary?.positions.find(
-    (row) => row.tokenAddress.toLowerCase() === token.tokenAddress.toLowerCase(),
-  );
+  const position = positionOf(summary?.positions, token.tokenAddress);
   return (
     <div data-testid="h5-token-positions">
       <div className="h5-row-actions">

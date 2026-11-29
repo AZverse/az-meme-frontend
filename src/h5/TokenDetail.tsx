@@ -15,8 +15,8 @@ import {
   tone,
   usdPrice,
 } from "./format";
-import { useRemote } from "./hooks";
-import { BackIcon, BoltIcon, CopyIcon, StarIcon } from "./icons";
+import { REFRESH_MS, useRemote } from "./hooks";
+import { BoltIcon, CopyIcon, StarIcon } from "./icons";
 import { usePrivateState, useQuickBuy, useSession } from "./session";
 import TokenChart, { type ChartMarker } from "./TokenChart";
 import {
@@ -28,7 +28,7 @@ import {
   tokenTabs,
   type TokenTab,
 } from "./TokenTabs";
-import { Avatar, ErrorLine, KV, Loading, Tabs } from "./ui";
+import { Avatar, BackButton, ErrorLine, KV, Loading, Tabs } from "./ui";
 
 const intervals: Interval[] = ["1m", "5m", "15m", "1h", "4h"];
 
@@ -70,13 +70,13 @@ export default function TokenDetail({
   const detail = useRemote(
     `token:${address}`,
     (signal) => tokenApi.detail(address, signal),
-    15_000,
+    REFRESH_MS,
   );
   const candles = useRemote(
     `candles:${address}:${interval}`,
     async (signal) =>
       mergeSnapshots(null, await memeApi.getCandles(address, interval, { limit: 300, signal })),
-    15_000,
+    REFRESH_MS,
   );
   const bars = useMemo(() => candles.data?.items ?? [], [candles.data]);
   const fromMs = bars.length ? bars[0]!.t * 1000 : null;
@@ -94,9 +94,7 @@ export default function TokenDetail({
     return (
       <section className="h5-token" data-testid="h5-token">
         <header className="h5-topbar">
-          <button type="button" className="h5-icon-button" aria-label="Back" onClick={actions.back}>
-            <BackIcon size={22} />
-          </button>
+          <BackButton onClick={actions.back} />
         </header>
         {detail.error !== undefined ? (
           <ErrorLine error={detail.error} onRetry={detail.reload} />
@@ -121,9 +119,7 @@ export default function TokenDetail({
     <section className="h5-token" data-testid="h5-token">
       <div className="h5-scroll">
         <header className="h5-topbar">
-          <button type="button" className="h5-icon-button" aria-label="Back" onClick={actions.back}>
-            <BackIcon size={22} />
-          </button>
+          <BackButton onClick={actions.back} />
           <h1 data-testid="h5-token-symbol">{symbol}</h1>
           <button
             type="button"
@@ -157,7 +153,9 @@ export default function TokenDetail({
             <CopyIcon size={18} />
           </button>
           {badge && (
-            <span className={`h5-badge h5-push${badge === "Graduating soon" ? " warn" : ""}`}>
+            <span
+              className={`h5-badge h5-push${token.lifecycle?.state === "NEAR_GRADUATION" ? " warn" : ""}`}
+            >
               {badge}
             </span>
           )}

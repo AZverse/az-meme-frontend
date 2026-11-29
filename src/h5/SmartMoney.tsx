@@ -8,11 +8,16 @@ import {
   type ActivitySide,
 } from "./api";
 import { ago, compactUsd, count, shortAddr } from "./format";
-import { useRemote } from "./hooks";
+import { REFRESH_MS, useRemote } from "./hooks";
 import { ChevronRight } from "./icons";
 import { useSession } from "./session";
-import { Avatar, Empty, ErrorLine, Loading, Sheet, Tabs } from "./ui";
+import { Avatar, Empty, ErrorLine, Loading, LoginButton, Sheet, Tabs } from "./ui";
 
+const scopeTabs: ReadonlyArray<{ value: ActivityScope; label: string }> = [
+  { value: "ALL", label: "All" },
+  { value: "FOLLOWING", label: "Following" },
+  { value: "KOL", label: "KOL" },
+];
 const sideText: Record<ActivitySide, string> = { ALL: "All", BUY: "Buys", SELL: "Sells" };
 const amountText: Record<ActivityMinUsd, string> = { ALL: "All", "500": "≥ $500", "2000": "≥ $2K" };
 // Numeric-like object keys always iterate first, so the design order is spelled out.
@@ -100,6 +105,7 @@ export function ActivityRow({
   showWallet?: boolean;
 }) {
   const verb = activityVerb(row.kind);
+  const tokenName = row.tokenSymbol || shortAddr(row.token);
   return (
     <button type="button" className="h5-list-row" data-testid="h5-sm-row" onClick={onOpen}>
       <Avatar
@@ -107,14 +113,12 @@ export function ActivityRow({
         seed={showWallet ? row.address : row.token}
       />
       <span className="h5-list-main">
-        <strong data-testid="h5-sm-name">
-          {showWallet ? walletDisplayName(row) : row.tokenSymbol || shortAddr(row.token)}
-        </strong>
+        <strong data-testid="h5-sm-name">{showWallet ? walletDisplayName(row) : tokenName}</strong>
         <span>
           <span className={verb.up ? "up" : "down"}>{verb.text}</span>{" "}
           <span className="muted">
             {showWallet
-              ? row.tokenSymbol || shortAddr(row.token)
+              ? tokenName
               : row.kind === "SELL" && row.realizedPnlUsd != null
                 ? `PnL ${compactUsd(row.realizedPnlUsd)}`
                 : ""}
@@ -131,7 +135,7 @@ export function ActivityRow({
 }
 
 export default function SmartMoney({ openWallet }: { openWallet(address: string): void }) {
-  const { walletSignedIn, login, loginPending } = useSession();
+  const { walletSignedIn } = useSession();
   const [filters, setFilters] = useState<ActivityFilters>({
     scope: "ALL",
     side: "ALL",
@@ -142,18 +146,14 @@ export default function SmartMoney({ openWallet }: { openWallet(address: string)
   const feed = useRemote(
     blocked ? null : `activities:${filters.scope}:${filters.side}:${filters.minUsd}`,
     (signal) => listActivities(filters, signal),
-    15_000,
+    REFRESH_MS,
   );
   const items = feed.data?.items ?? [];
   return (
     <section className="h5-smart" data-testid="h5-smart-money">
       <Tabs
         className="h5-subtabs"
-        items={[
-          { value: "ALL" as ActivityScope, label: "All" },
-          { value: "FOLLOWING" as ActivityScope, label: "Following" },
-          { value: "KOL" as ActivityScope, label: "KOL" },
-        ]}
+        items={scopeTabs}
         value={filters.scope}
         onChange={(scope) => setFilters((current) => ({ ...current, scope }))}
         testId="h5-sm-tab"
@@ -170,14 +170,7 @@ export default function SmartMoney({ openWallet }: { openWallet(address: string)
         <>
           <Empty title="Log in to see wallets you follow" testId="h5-sm-following-login" />
           <div className="h5-center">
-            <button
-              type="button"
-              className="h5-btn primary small"
-              disabled={loginPending}
-              onClick={() => void login()}
-            >
-              Log in
-            </button>
+            <LoginButton />
           </div>
         </>
       ) : feed.error !== undefined && !items.length ? (

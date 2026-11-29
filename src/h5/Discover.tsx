@@ -2,10 +2,10 @@ import { useState, type ReactNode } from "react";
 import type { Token } from "../types";
 import { listMarkets, type ChangeWindow, type MarketTab, type SortDirection } from "./api";
 import { compactUsd, marketSubline, signedPct, tokenSymbol, tone, usdPrice } from "./format";
-import { useRemote } from "./hooks";
+import { REFRESH_MS, useRemote } from "./hooks";
 import { BoltIcon, StarIcon } from "./icons";
 import { useQuickBuy, useSession, usePrivateState } from "./session";
-import { Avatar, Empty, ErrorLine, Loading, Tabs } from "./ui";
+import { Avatar, Empty, LoginButton, RemoteList, Tabs } from "./ui";
 
 export interface TokenActions {
   openToken(token: Token): void;
@@ -27,6 +27,14 @@ const subTabs: ReadonlyArray<{ value: SubTab; label: ReactNode }> = [
   },
 ];
 const tabParam: Record<SubTab, MarketTab> = { trending: "hot", new: "new", watchlist: "watchlist" };
+const watchlistEmpty = (
+  <Empty
+    icon={<StarIcon size={34} className="h5-empty-icon" />}
+    title="No saved tokens"
+    detail="Tap the star beside a token to add it."
+    testId="h5-watchlist-empty"
+  />
+);
 
 function changeFor(token: Token, window: ChangeWindow): string | null | undefined {
   return window === "1h" ? token.change1h : token.change24h;
@@ -126,7 +134,7 @@ export default function Discover({
   actions: TokenActions;
   openQuickSettings(): void;
 }) {
-  const { walletSignedIn, login, loginPending } = useSession();
+  const { walletSignedIn } = useSession();
   const [tab, setTab] = useState<SubTab>("trending");
   const [window, setWindow] = useState<ChangeWindow>("1h");
   const [direction, setDirection] = useState<SortDirection | null>(null);
@@ -134,7 +142,7 @@ export default function Discover({
   const markets = useRemote(
     blocked ? null : `${tab}:${window}:${direction ?? "-"}`,
     (signal) => listMarkets(tabParam[tab], window, direction, signal),
-    15_000,
+    REFRESH_MS,
   );
   const items = markets.data?.items ?? [];
   const nextDirection = (): SortDirection | null =>
@@ -165,12 +173,12 @@ export default function Discover({
         </div>
       </div>
       {blocked ? (
-        <Empty
-          icon={<StarIcon size={34} className="h5-empty-icon" />}
-          title="No saved tokens"
-          detail="Tap the star beside a token to add it."
-          testId="h5-watchlist-empty"
-        />
+        <>
+          {watchlistEmpty}
+          <div className="h5-center">
+            <LoginButton testId="h5-login" />
+          </div>
+        </>
       ) : (
         <>
           {items.length > 0 && (
@@ -189,22 +197,11 @@ export default function Discover({
               <span className="num">Action</span>
             </div>
           )}
-          {markets.error !== undefined && items.length === 0 ? (
-            <ErrorLine error={markets.error} onRetry={markets.reload} />
-          ) : markets.loading && !markets.data ? (
-            <Loading />
-          ) : items.length === 0 ? (
-            tab === "watchlist" ? (
-              <Empty
-                icon={<StarIcon size={34} className="h5-empty-icon" />}
-                title="No saved tokens"
-                detail="Tap the star beside a token to add it."
-                testId="h5-watchlist-empty"
-              />
-            ) : (
-              <Empty title="No tokens yet" />
-            )
-          ) : (
+          <RemoteList
+            remote={markets}
+            count={items.length}
+            empty={tab === "watchlist" ? watchlistEmpty : <Empty title="No tokens yet" />}
+          >
             <div className="h5-mlist" data-testid="h5-discover-list">
               {items.map((token) => (
                 <MarketRow
@@ -216,21 +213,8 @@ export default function Discover({
                 />
               ))}
             </div>
-          )}
+          </RemoteList>
         </>
-      )}
-      {blocked && (
-        <div className="h5-center">
-          <button
-            type="button"
-            className="h5-btn primary small"
-            data-testid="h5-login"
-            disabled={loginPending}
-            onClick={() => void login()}
-          >
-            Log in
-          </button>
-        </div>
       )}
     </section>
   );

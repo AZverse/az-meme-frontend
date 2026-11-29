@@ -14,6 +14,7 @@ import {
   hasSessionToken,
   memeAccountApi,
   memeApi,
+  type LedgerCurrency,
   type MemeBalance,
   type MemeQuota,
   type WalletProvider,
@@ -21,7 +22,8 @@ import {
 import { walletApi } from "../wallet-api";
 import type { UserStateKind, UserStateRow, UserStateValue } from "../wallet-types";
 import { errorView, type ErrorView } from "./errors";
-import { AUTH_EVENT, notifyAuthChanged, useRemote } from "./hooks";
+import { decimalPattern } from "./format";
+import { AUTH_EVENT, notifyAuthChanged, REFRESH_MS, useRemote } from "./hooks";
 import type { H5Position } from "./api";
 import type { AccountSummary } from "../types";
 
@@ -92,11 +94,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const config = useRemote("config", () => memeApi.getConfig()).data;
-  const balances = useRemote(loggedIn ? "balances" : null, () => memeAccountApi.balances(), 15_000);
+  const balances = useRemote(
+    loggedIn ? "balances" : null,
+    () => memeAccountApi.balances(),
+    REFRESH_MS,
+  );
   const summary = useRemote<SessionState["summary"]>(
     loggedIn ? "summary" : null,
     (signal) => memeApi.getAccount(signal),
-    15_000,
+    REFRESH_MS,
   );
   const reloadBalances = balances.reload;
   const reloadSummary = summary.reload;
@@ -128,8 +134,11 @@ export function useSession(): SessionState {
   return value;
 }
 
-export function usdgAvailable(balances: MemeBalance[] | undefined): string | null {
-  return balances?.find((row) => row.currency === "USDG")?.available ?? null;
+export function availableBalance(
+  balances: MemeBalance[] | undefined,
+  currency: LedgerCurrency = "USDG",
+): string | null {
+  return balances?.find((row) => row.currency === currency)?.available ?? null;
 }
 
 interface PrivateState {
@@ -222,7 +231,7 @@ function readQuickBuy(): StoredQuickBuy {
     if (parsed && typeof parsed === "object") {
       const { amount, enabled } = parsed as Partial<StoredQuickBuy>;
       return {
-        amount: typeof amount === "string" && /^\d+(\.\d+)?$/.test(amount) ? amount : "50",
+        amount: typeof amount === "string" && decimalPattern.test(amount) ? amount : "50",
         enabled: enabled === true,
       };
     }

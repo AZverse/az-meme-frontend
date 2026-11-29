@@ -3,9 +3,8 @@ import type { Token } from "../types";
 import { latestActivity, type H5Position } from "./api";
 import Discover, { type TokenActions } from "./Discover";
 import { balance, compactUsd, tokenSymbol } from "./format";
-import { useRemote } from "./hooks";
+import { REFRESH_MS, useRemote } from "./hooks";
 import {
-  BackIcon,
   BrowserIcon,
   ChevronDown,
   ChevronRight,
@@ -23,7 +22,7 @@ import {
   PrivateStateProvider,
   QuickBuyProvider,
   SessionProvider,
-  usdgAvailable,
+  availableBalance,
   useQuickBuy,
   useSession,
 } from "./session";
@@ -31,7 +30,7 @@ import SmartMoney, { activityVerb, walletDisplayName } from "./SmartMoney";
 import TokenDetail from "./TokenDetail";
 import TradeSheet, { type TradeTarget } from "./TradeSheet";
 import TransferSheet from "./TransferSheet";
-import { Tabs } from "./ui";
+import { BackButton, Tabs } from "./ui";
 import WalletDetail from "./WalletDetail";
 
 type SheetState =
@@ -56,7 +55,7 @@ function targetOf(token: Pick<Token, "tokenAddress" | "symbol" | "decimals">): T
 
 function ChainRow({ openFunds }: { openFunds(): void }) {
   const { loggedIn, login, loginPending, loginError, balances, config } = useSession();
-  const usdg = usdgAvailable(balances);
+  const usdg = availableBalance(balances);
   return (
     <>
       <div className="h5-chain-row">
@@ -98,7 +97,7 @@ function ChainRow({ openFunds }: { openFunds(): void }) {
 }
 
 function LiveRibbon({ onOpen }: { onOpen(): void }) {
-  const live = useRemote("live", (signal) => latestActivity(signal), 15_000);
+  const live = useRemote("live", (signal) => latestActivity(signal), REFRESH_MS);
   const row = live.data;
   if (!row) return null;
   const verb = activityVerb(row.kind);
@@ -193,14 +192,7 @@ function Shell() {
       <>
         <div className="h5-scroll">
           <header className="h5-topbar">
-            <button
-              type="button"
-              className="h5-icon-button"
-              aria-label="Back"
-              onClick={() => window.history.back()}
-            >
-              <BackIcon size={22} />
-            </button>
+            <BackButton onClick={() => window.history.back()} />
             <h1>Meme</h1>
             <button
               type="button"

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { errorView, type ErrorView } from "./errors";
+import { decimalPattern } from "./format";
 import { useQuickBuy } from "./session";
 import { Sheet } from "./ui";
 
@@ -8,7 +9,7 @@ export default function QuickBuySettings({ onClose }: { onClose(): void }) {
   const [amount, setAmount] = useState(quick.amount);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ErrorView | null>(null);
-  const valid = /^\d+(?:\.\d+)?$/.test(amount) && Number(amount) > 0;
+  const valid = decimalPattern.test(amount) && Number(amount) > 0;
   return (
     <Sheet title="Quick buy" onClose={onClose} testId="h5-quickbuy-settings">
       <p className="h5-sheet-label muted">Preset amount</p>

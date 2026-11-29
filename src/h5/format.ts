@@ -1,7 +1,12 @@
 import { age as tokenAge, price, relativeTime, shortAddress } from "../display";
 import type { Token } from "../types";
 
+export { count } from "../display";
+
 type Numeric = string | number | null | undefined;
+
+/** A typed amount: plain digits with an optional fraction, no sign or exponent. */
+export const decimalPattern = /^\d+(?:\.\d+)?$/;
 
 /** The design uses the typographic minus for negative values. */
 export const MINUS = "\u2212";
@@ -67,12 +72,6 @@ export function plainPct(value: Numeric, digits = 2): string {
   const n = toNumber(value);
   if (n === null) return "—";
   return `${Intl.NumberFormat("en-US", { maximumFractionDigits: digits }).format(n)}%`;
-}
-
-export function count(value: Numeric): string {
-  const n = toNumber(value);
-  if (n === null) return "—";
-  return Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(n);
 }
 
 /** Ledger balances keep two decimals: 1,280.50. */

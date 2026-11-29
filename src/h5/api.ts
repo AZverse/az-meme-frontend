@@ -158,6 +158,13 @@ export type H5Position = AccountSummary["positions"][number] & {
   averageEntryMarketCapUsd?: string | null;
 };
 
+export function positionOf(
+  positions: readonly H5Position[] | undefined,
+  tokenAddress: string,
+): H5Position | undefined {
+  return positions?.find((row) => row.tokenAddress.toLowerCase() === tokenAddress.toLowerCase());
+}
+
 interface PositionTotals {
   valueUsd: number | null;
   unrealizedPnlUsd: number | null;

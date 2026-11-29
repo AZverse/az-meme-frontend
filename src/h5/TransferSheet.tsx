@@ -2,10 +2,10 @@ import { useState } from "react";
 import { memeAccountApi, type LedgerCurrency } from "../api";
 import { compareAmounts } from "../quote-flow";
 import { errorView, type ErrorView } from "./errors";
-import { balance } from "./format";
+import { balance, decimalPattern } from "./format";
 import { ChevronRight, SwapIcon } from "./icons";
-import { useSession } from "./session";
-import { Sheet } from "./ui";
+import { availableBalance, useSession } from "./session";
+import { KV, LoginButton, Sheet } from "./ui";
 
 const currencies: LedgerCurrency[] = ["USDT", "USDC", "USDG"];
 const perpetual = "Perpetual Account";
@@ -22,7 +22,7 @@ export default function TransferSheet({
   initialDirection: "DEPOSIT" | "WITHDRAW";
   onClose(): void;
 }) {
-  const { loggedIn, login, loginPending, balances, reloadAccount } = useSession();
+  const { loggedIn, balances, reloadAccount } = useSession();
   const [direction, setDirection] = useState(initialDirection);
   const [currency, setCurrency] = useState<LedgerCurrency>("USDT");
   const [amount, setAmount] = useState("");
@@ -31,11 +31,9 @@ export default function TransferSheet({
   const [done, setDone] = useState<string | null>(null);
   const deposit = direction === "DEPOSIT";
   // The perpetual balance is not exposed to this app; only the MemeBot side is known.
-  const available = deposit
-    ? null
-    : (balances?.find((row) => row.currency === currency)?.available ?? null);
+  const available = deposit ? null : availableBalance(balances, currency);
   const valid =
-    /^\d+(?:\.\d+)?$/.test(amount) &&
+    decimalPattern.test(amount) &&
     compareAmounts(amount, "0") > 0 &&
     (available === null || compareAmounts(amount, available) <= 0);
   const cycleCurrency = () =>
@@ -79,12 +77,9 @@ export default function TransferSheet({
   return (
     <Sheet title="Transfer" onClose={onClose} testId="h5-transfer-sheet">
       <div className="h5-transfer-route">
-        <div className="h5-kv">
-          <span>From</span>
-          <strong data-testid="h5-transfer-from">
-            {deposit ? perpetual : memeBot} <ChevronRight size={14} />
-          </strong>
-        </div>
+        <KV label="From" testId="h5-transfer-from">
+          {deposit ? perpetual : memeBot} <ChevronRight size={14} />
+        </KV>
         <button
           type="button"
           className="h5-icon-button h5-swap"
@@ -95,12 +90,9 @@ export default function TransferSheet({
         >
           <SwapIcon size={16} />
         </button>
-        <div className="h5-kv">
-          <span>To</span>
-          <strong data-testid="h5-transfer-to">
-            {deposit ? memeBot : perpetual} <ChevronRight size={14} />
-          </strong>
-        </div>
+        <KV label="To" testId="h5-transfer-to">
+          {deposit ? memeBot : perpetual} <ChevronRight size={14} />
+        </KV>
       </div>
       <div className="h5-amount-box">
         <label>
@@ -157,14 +149,7 @@ export default function TransferSheet({
           {busy ? "Processing…" : "Confirm transfer"}
         </button>
       ) : (
-        <button
-          type="button"
-          className="h5-btn primary"
-          disabled={loginPending}
-          onClick={() => void login()}
-        >
-          Log in
-        </button>
+        <LoginButton className="h5-btn primary" />
       )}
     </Sheet>
   );

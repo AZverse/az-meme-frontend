@@ -5,11 +5,11 @@ import { walletActivities } from "./api";
 import { errorView } from "./errors";
 import { compactUsd, plainPct, shortAddr, signedUsd, tone } from "./format";
 import { useRemote } from "./hooks";
-import { BackIcon, ChevronRight, StarIcon } from "./icons";
+import { ChevronRight, StarIcon } from "./icons";
 import { usePrivateState, useSession } from "./session";
 import { ActivityRow } from "./SmartMoney";
 import { walletLabel } from "./TokenTabs";
-import { Avatar, Empty, ErrorLine, Loading, Tabs } from "./ui";
+import { Avatar, BackButton, Empty, ErrorLine, Loading, Tabs } from "./ui";
 
 /** "https://x.com/spicyjay" → "@spicyjay". */
 export function xHandle(url: string | null | undefined): string | null {
@@ -69,9 +69,7 @@ export default function WalletDetail({
   return (
     <section className="h5-wallet" data-testid="h5-wallet">
       <header className="h5-topbar">
-        <button type="button" className="h5-icon-button" aria-label="Back" onClick={back}>
-          <BackIcon size={22} />
-        </button>
+        <BackButton onClick={back} />
         <h1>Wallet</h1>
         <button
           type="button"
