@@ -17,7 +17,6 @@ import { useRemote } from "./hooks";
 import { PositionCard } from "./Portfolio";
 import { useSession } from "./session";
 import { Avatar, Empty, ErrorLine, KV, Loading } from "./ui";
-import { requestPublicMarket } from "../api";
 
 export type TokenTab = "views" | "trades" | "holders" | "safety" | "positions";
 export const tokenTabs: ReadonlyArray<{ value: TokenTab; label: string }> = [
@@ -58,13 +57,7 @@ export function ViewsTab({ token }: { token: Token }) {
   const [holdersOnly, setHoldersOnly] = useState<"all" | "holders">("all");
   const callouts = useRemote(
     `callouts:${token.tokenAddress}:${holdersOnly}`,
-    (signal) =>
-      holdersOnly === "holders"
-        ? requestPublicMarket<{ items: H5Callout[] }>(
-            `/sapi/v1/meme/tokens/${token.tokenAddress}/callouts?chainId=${token.chainId}&holders=1&limit=100`,
-            { signal },
-          )
-        : listCallouts(token.tokenAddress, token.chainId, signal),
+    (signal) => listCallouts(token.tokenAddress, token.chainId, holdersOnly === "holders", signal),
     30_000,
   );
   const items = callouts.data?.items ?? [];
@@ -137,7 +130,7 @@ export function TradesTab({
 }) {
   const first = useRemote(
     `trades:${token.tokenAddress}`,
-    (signal) => listTrades(token.tokenAddress, signal),
+    (signal) => listTrades(token.tokenAddress, undefined, signal),
     10_000,
   );
   const [older, setOlder] = useState<{ items: H5Trade[]; cursor: string | null } | null>(null);
@@ -150,7 +143,7 @@ export function TradesTab({
     if (!cursor) return;
     setLoadingMore(true);
     try {
-      const page = await tokenTradesPage(token.tokenAddress, cursor);
+      const page = await listTrades(token.tokenAddress, cursor);
       setOlder((previous) => ({
         items: [...(previous?.items ?? []), ...page.items],
         cursor: page.nextCursor,
@@ -216,12 +209,6 @@ export function TradesTab({
         </>
       )}
     </div>
-  );
-}
-
-function tokenTradesPage(address: string, cursor: string) {
-  return requestPublicMarket<{ items: H5Trade[]; nextCursor: string | null }>(
-    `/sapi/v1/meme/tokens/${address}/trades?${new URLSearchParams({ limit: "100", cursor })}`,
   );
 }
 

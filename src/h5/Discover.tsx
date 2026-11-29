@@ -28,10 +28,10 @@ const subTabs: ReadonlyArray<{ value: SubTab; label: ReactNode }> = [
 ];
 const tabParam: Record<SubTab, MarketTab> = { trending: "hot", new: "new", watchlist: "watchlist" };
 
-export function changeFor(token: Token, window: ChangeWindow): string | null | undefined {
+function changeFor(token: Token, window: ChangeWindow): string | null | undefined {
   return window === "1h" ? token.change1h : token.change24h;
 }
-export function volumeFor(token: Token, window: ChangeWindow): string | null | undefined {
+function volumeFor(token: Token, window: ChangeWindow): string | null | undefined {
   return window === "1h" ? token.volume1hUsd : token.volume24hUsd;
 }
 
@@ -104,7 +104,7 @@ export function MarketRow({
   );
 }
 
-export function QuickBuyChip({ onOpen }: { onOpen(): void }) {
+function QuickBuyChip({ onOpen }: { onOpen(): void }) {
   const quick = useQuickBuy();
   return (
     <button

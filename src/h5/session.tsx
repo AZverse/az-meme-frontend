@@ -31,7 +31,7 @@ declare global {
   }
 }
 
-type Config = Awaited<ReturnType<typeof memeApi.getConfig>> & { chainName?: string };
+type Config = Awaited<ReturnType<typeof memeApi.getConfig>>;
 
 interface SessionState {
   /** AZ login: balances, quotes, trades and transfers. */
@@ -91,9 +91,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const config = useRemote("config", () => memeApi.getConfig()).data as Config | undefined;
+  const config = useRemote("config", () => memeApi.getConfig()).data;
   const balances = useRemote(loggedIn ? "balances" : null, () => memeAccountApi.balances(), 15_000);
-  const summary = useRemote(
+  const summary = useRemote<SessionState["summary"]>(
     loggedIn ? "summary" : null,
     (signal) => memeApi.getAccount(signal),
     15_000,
@@ -115,7 +115,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     userId: loggedIn ? balances.data?.userId : undefined,
     balances: loggedIn ? balances.data?.balances : undefined,
     quota: loggedIn ? balances.data?.quota : undefined,
-    summary: loggedIn ? (summary.data as SessionState["summary"] | undefined) : undefined,
+    summary: loggedIn ? summary.data : undefined,
     accountError: balances.error ?? summary.error,
     reloadAccount,
   };

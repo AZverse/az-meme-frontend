@@ -1,4 +1,4 @@
-import { age as ageText, price, relativeTime, shortAddress } from "../display";
+import { age as tokenAge, price, relativeTime, shortAddress } from "../display";
 import type { Token } from "../types";
 
 type Numeric = string | number | null | undefined;
@@ -104,8 +104,6 @@ export function shortAddr(value: string | null | undefined): string {
 export function ago(ms: number | null | undefined): string {
   return ms == null || !Number.isFinite(ms) ? "—" : relativeTime(ms);
 }
-
-export const tokenAge = ageText;
 
 /** Sign class for up/down coloring; unknown stays neutral. */
 export function tone(value: Numeric): "up" | "down" | undefined {

@@ -9,14 +9,14 @@ export type MarketTab = "hot" | "new" | "watchlist";
 export type ChangeWindow = "1h" | "24h";
 export type SortDirection = "desc" | "asc";
 
-export interface MarketPage {
+interface MarketPage {
   items: Token[];
   stale?: boolean;
   nextCursor?: string | null;
   lifecycleCounts?: Record<string, number>;
 }
 
-export function volumeSortField(window: ChangeWindow): "volume1hUsd" | "volume24hUsd" {
+function volumeSortField(window: ChangeWindow): "volume1hUsd" | "volume24hUsd" {
   return window === "1h" ? "volume1hUsd" : "volume24hUsd";
 }
 
@@ -103,10 +103,11 @@ export type H5Callout = CalloutItem & {
 export function listCallouts(
   tokenAddress: string,
   chainId: number,
+  holdersOnly: boolean,
   signal?: AbortSignal,
 ): Promise<{ items: H5Callout[]; available?: boolean }> {
   return requestPublicMarket(
-    `${root}/tokens/${tokenAddress}/callouts?chainId=${chainId}&limit=100`,
+    `${root}/tokens/${tokenAddress}/callouts?chainId=${chainId}${holdersOnly ? "&holders=1" : ""}&limit=100`,
     { signal },
   );
 }
@@ -119,9 +120,10 @@ export type H5Trade = Trade & {
 
 export function listTrades(
   tokenAddress: string,
+  cursor?: string,
   signal?: AbortSignal,
 ): Promise<{ items: H5Trade[]; nextCursor: string | null }> {
-  return memeApi.getTrades(tokenAddress, undefined, signal);
+  return memeApi.getTrades(tokenAddress, cursor, signal);
 }
 
 /** The signed-in user's own confirmed fills on one token, used as chart markers. */
@@ -156,7 +158,7 @@ export type H5Position = AccountSummary["positions"][number] & {
   averageEntryMarketCapUsd?: string | null;
 };
 
-export interface PositionTotals {
+interface PositionTotals {
   valueUsd: number | null;
   unrealizedPnlUsd: number | null;
 }

@@ -18,7 +18,7 @@ export function xHandle(url: string | null | undefined): string | null {
   return match ? `@${match[1]}` : null;
 }
 
-export interface WalletStatsView {
+interface WalletStatsView {
   pnl: string;
   pnlTone: "up" | "down" | undefined;
   winRate: string;

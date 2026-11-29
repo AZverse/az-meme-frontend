@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type HomeTab = "discover" | "smart-money" | "positions";
-export type Route =
+type Route =
   | { screen: "home"; tab: HomeTab }
   | { screen: "search" }
   | { screen: "token"; address: string }
@@ -9,7 +9,7 @@ export type Route =
 
 const address = /^0x[0-9a-fA-F]{40}$/;
 
-export function parseRoute(hash: string): Route {
+function parseRoute(hash: string): Route {
   const [first, second] = hash.replace(/^#\/?/, "").split("/");
   if (first === "search") return { screen: "search" };
   if (first === "token" && second && address.test(second))

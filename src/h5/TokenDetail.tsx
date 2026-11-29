@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { memeApi } from "../api";
+import { age } from "../display";
 import { mergeSnapshots, INTERVAL_SECONDS, tokenApi } from "../token-api";
 import type { Interval, Token } from "../types";
 import { accountMarkers, type AccountMarker } from "./api";
@@ -10,7 +11,6 @@ import {
   lifecycleBadge,
   shortAddr,
   signedPct,
-  tokenAge,
   tokenSymbol,
   tone,
   usdPrice,
@@ -43,7 +43,7 @@ export function markerTimes(items: readonly AccountMarker[], interval: Interval)
   });
 }
 
-export interface TokenScreenActions {
+interface TokenScreenActions {
   back(): void;
   buy(token: Token): void;
   sell(token: Token): void;
@@ -142,7 +142,7 @@ export default function TokenDetail({
           <div>
             <strong data-testid="h5-token-name">{token.name || symbol}</strong>
             <span className="muted">
-              {shortAddr(token.tokenAddress)} · {tokenAge(token.ageSeconds)}
+              {shortAddr(token.tokenAddress)} · {age(token.ageSeconds)}
             </span>
           </div>
           <button

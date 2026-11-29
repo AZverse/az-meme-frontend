@@ -4,7 +4,9 @@ import type { WalletProfileData } from "../wallet-types";
 import {
   activityQuery,
   listActivities,
+  listCallouts,
   listMarkets,
+  listTrades,
   marketQuery,
   positionPnlPct,
   positionTotals,
@@ -46,6 +48,22 @@ describe("market list requests", () => {
     vi.stubGlobal("fetch", fetch);
     await memeApi.getMarkets();
     expect(String(fetch.mock.calls[0]![0])).toMatch(/\/sapi\/v1\/meme\/markets\?tab=hot&limit=50$/);
+  });
+});
+
+describe("token tab requests", () => {
+  it("keeps the callouts and older-trades URLs", async () => {
+    const fetch = vi.fn(async (_input: RequestInfo | URL) =>
+      envelope({ items: [], nextCursor: null }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    await listCallouts("0xabc", 4663, false);
+    await listCallouts("0xabc", 4663, true);
+    await listTrades("0xabc", "c1");
+    const urls = fetch.mock.calls.map(([input]) => String(input));
+    expect(urls[0]).toMatch(/\/sapi\/v1\/meme\/tokens\/0xabc\/callouts\?chainId=4663&limit=100$/);
+    expect(urls[1]).toMatch(/\/tokens\/0xabc\/callouts\?chainId=4663&holders=1&limit=100$/);
+    expect(urls[2]).toMatch(/\/sapi\/v1\/meme\/tokens\/0xabc\/trades\?limit=100&cursor=c1$/);
   });
 });
 
