@@ -32,8 +32,10 @@ it("unsigned estimate timeout does not claim a transaction may have been broadca
     .catch((cause) => {
       failure = cause;
     });
-  // An estimate signs nothing, so it shares the 5s read deadline.
-  await vi.advanceTimersByTimeAsync(5_000);
+  // 估价不签名，和读请求一样：30 秒超时。
+  await vi.advanceTimersByTimeAsync(29_999);
+  expect(failure).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(1);
   expect(failure).toMatchObject({ code: "MEME_REQUEST_TIMEOUT" });
   expect((failure as Error).message).not.toContain("broadcast");
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -352,7 +354,7 @@ describe("bounded HTTP requests", () => {
           void memeApi.getAccount().catch((cause) => {
             failure = cause;
           });
-          await vi.advanceTimersByTimeAsync(15_000);
+          await vi.advanceTimersByTimeAsync(30_000);
           expect(failure).toMatchObject({
             code: "MEME_REQUEST_TIMEOUT",
             status: stage === "body" ? 200 : 0,
@@ -381,11 +383,11 @@ describe("bounded HTTP requests", () => {
         ),
       );
       let failure: unknown;
-      // Reads share one 5s deadline: headers at 3s, the body never finishes.
+      // Reads share one 30s deadline: headers at 3s, the body never finishes.
       void memeApi.getAccount().catch((cause) => {
         failure = cause;
       });
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(30_000);
       expect(failure).toMatchObject({ code: "MEME_REQUEST_TIMEOUT", status: 200 });
     })();
     await cleanScenario1();
@@ -482,7 +484,7 @@ describe("bounded HTTP requests", () => {
       void memeApi.getAccount().catch((cause) => {
         failure = cause;
       });
-      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.advanceTimersByTimeAsync(30_000);
       expect(failure).toMatchObject({
         status: 502,
         code: "MEME_REQUEST_FAILED",

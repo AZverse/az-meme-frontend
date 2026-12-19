@@ -54,9 +54,8 @@ export interface WalletProvider {
   removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
 }
 
-/** Reads and unsigned estimates fail fast; writes (prepare/order/execute) keep the longer window. */
-const readTimeoutMs = 5_000;
-const writeTimeoutMs = 15_000;
+/** 请求超时统一 30 秒（读、估价、写都一样，和 services 的 API_TIMEOUT_MS 一致）。 */
+const requestTimeoutMs = 30_000;
 
 export class ApiError extends Error {
   constructor(
@@ -179,23 +178,20 @@ async function send<T>(
   const cancel = () => controller.abort(init?.signal?.reason);
   let response: Response | undefined;
   const readMethod = ["GET", "HEAD"].includes((init?.method ?? "GET").toUpperCase());
-  const timer = setTimeout(
-    () => {
-      const mutation = !readOnlyRequest && !readMethod;
-      controller.abort(
-        new ApiError(
-          `${prefix}_${response && !response.ok ? "REQUEST_FAILED" : "REQUEST_TIMEOUT"}`,
-          `${response ? `HTTP ${response.status}: ` : ""}Request timed out${
-            mutation
-              ? "; the result is unconfirmed and a trade may have been broadcast. Check trade history first and do not resubmit"
-              : "; retry shortly"
-          }`,
-          response?.status ?? 0,
-        ),
-      );
-    },
-    readMethod || readOnlyRequest ? readTimeoutMs : writeTimeoutMs,
-  );
+  const timer = setTimeout(() => {
+    const mutation = !readOnlyRequest && !readMethod;
+    controller.abort(
+      new ApiError(
+        `${prefix}_${response && !response.ok ? "REQUEST_FAILED" : "REQUEST_TIMEOUT"}`,
+        `${response ? `HTTP ${response.status}: ` : ""}Request timed out${
+          mutation
+            ? "; the result is unconfirmed and a trade may have been broadcast. Check trade history first and do not resubmit"
+            : "; retry shortly"
+        }`,
+        response?.status ?? 0,
+      ),
+    );
+  }, requestTimeoutMs);
   let rejectAbort!: () => void;
   const aborted = new Promise<never>((_resolve, reject) => {
     rejectAbort = () => reject(controller.signal.reason);
@@ -294,7 +290,7 @@ async function azPost<T>(path: string, body: unknown): Promise<T> {
       method: "POST",
       headers: { "content-type": "application/json", "api-version": "4", device: "web" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(writeTimeoutMs),
+      signal: AbortSignal.timeout(requestTimeoutMs),
     });
   } catch {
     throw new ApiError("AZ_REQUEST_FAILED", "AZ login is unreachable. Retry shortly", 0);
